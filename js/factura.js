@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js'
+import { htmlFacturaPDF, descargarPDF } from './pdf.js'
 import { cargarModalCliente, abrirModalCliente } from './modalCliente.js'
 
 function fmtFecha(fecha) {
@@ -643,152 +644,10 @@ async function generarFacturaPDF() {
   `)
   .eq('factura_id', facturaGuardada.id)
 
-  //  3. CREAR HTML
-  const temp = document.createElement('div')
-
-    temp.innerHTML = `
-<div style="
-  width: 100%;
-  max-width: 370px;
-  margin: auto;
-  padding: 10px;
-  font-family: Arial, sans-serif;
-  background: white;
-  color: #333;
-  font-size: 12px;
-">
-
-  <!-- HEADER -->
-  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-
-    <img src="imagenes/logo.png" style="height:100px; object-fit: contain;" />
-
-    <div style="text-align:right;">
-      <h2 style="margin:0; font-size:14px;">
-        Factura #${facturaGuardada.numero || facturaGuardada.id}
-      </h2>
-
-      <p style="margin:0; font-size:11px;">
-        ${fmtFecha(facturaGuardada.fecha)}
-      </p>
-
-      <p style="margin:0; font-size:11px;">
-        ${facturaGuardada.tipo.toUpperCase()}
-      </p>
-    </div>
-  </div>
-
-  <!-- CLIENTE -->
-  <div style="margin-bottom:6px; font-size:12px; line-height:1.3;">
-    <p style="margin:2px 0;"><b>Cliente:</b> ${cliente.nombre}</p>
-    <p style="margin:2px 0;"><b>Dirección:</b> ${cliente.direccion || '-'}</p>
-    <p style="margin:2px 0;"><b>Tel:</b> ${cliente.telefono || '-'}</p>
-  </div>
-
-  <hr style="margin:6px 0;">
-
-  <!-- TABLA -->
-  <table style="width:100%; border-collapse: collapse; font-size:12px;">
-    <thead>
-      <tr style="background:#f5f5f5;">
-        <th style="padding:4px; border-bottom:1px solid #ddd;">Producto</th>
-        <th style="padding:4px; border-bottom:1px solid #ddd;">Cant.</th>
-        <th style="padding:4px; border-bottom:1px solid #ddd;">Precio</th>
-        <th style="padding:4px; border-bottom:1px solid #ddd;">Total</th>
-      </tr>
-    </thead>
-
-    <tbody>
-      ${
-        detalles.map(d => `
-          <tr>
-            <td style="padding:4px; border-bottom:1px solid #eee;">
-              ${d.descripcion || ''}
-            </td>
-
-            <td style="padding:4px; text-align:center; border-bottom:1px solid #eee;">
-              ${d.cantidad}
-            </td>
-
-            <td style="padding:4px; text-align:right; border-bottom:1px solid #eee;">
-              C$ ${Number(d.precio).toFixed(2)}
-            </td>
-
-            <td style="padding:4px; text-align:right; border-bottom:1px solid #eee;">
-              C$ ${(d.cantidad * d.precio).toFixed(2)}
-            </td>
-          </tr>
-        `).join('')
-      }
-    </tbody>
-  </table>
-
-  <!-- TOTAL BOX -->
-  <div style="display:flex; justify-content:flex-end; margin-top:8px;">
-    <div style="
-      border:1px solid #ddd;
-      padding:6px 10px;
-      border-radius:6px;
-      font-size:12px;
-      min-width: 160px;
-    ">
-      ${Number(facturaGuardada.saldo_anterior) > 0 ? `
-        <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
-          <span>Subtotal:</span>
-          <span>C$ ${(Number(facturaGuardada.total) - Number(facturaGuardada.saldo_anterior)).toFixed(2)}</span>
-        </div>
-        <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
-          <span>Saldo anterior:</span>
-          <span>C$ ${Number(facturaGuardada.saldo_anterior).toFixed(2)}</span>
-        </div>
-      ` : ''}
-      <div style="display:flex; justify-content:space-between; font-size:13px; border-top:1px solid #ddd; padding-top:3px;">
-        <b>Total:</b>
-        <b>C$ ${Number(facturaGuardada.total).toFixed(2)}</b>
-      </div>
-    </div>
-  </div>
-
-  <!-- FOOTER -->
-  <div style="margin-top:12px; text-align:center; font-size:10px; color:#E13C96; font-weight:bold;">
-    Gracias por su preferencia, será un gusto atenderle nuevamente
-  </div>
-
-</div>
-`
-
-document.body.appendChild(temp)
-
-// esperar render
-await new Promise(resolve => setTimeout(resolve, 500))
-
-//  esperar imagen
-const img = temp.querySelector('img')
-if (img) {
-  await new Promise(resolve => {
-    if (img.complete) return resolve()
-    img.onload = resolve
-    img.onerror = resolve
-  })
-}
-
-await html2pdf()
-  .from(temp.firstElementChild)
-  .set({
-    margin: 0.2,
-    filename: `factura_${facturaGuardada.id}.pdf`,
-    html2canvas: {
-      scale: 2,
-      useCORS: true,
-      scrollY: 0
-    },
-    jsPDF: { unit: 'in', format: [4.25, 5.5], orientation: 'portrait' },
-    pagebreak: { mode: ['avoid-all', 'css', 'legacy'], avoid: 'tr' }
-  })
-  .save()
-
-document.body.removeChild(temp)
-
+  await descargarPDF(
+    htmlFacturaPDF(facturaGuardada, cliente, detalles || []),
+    `factura_${facturaGuardada.numero || facturaGuardada.id}.pdf`
+  )
 }
 
 // MODAL

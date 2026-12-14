@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js'
+import { pdfHoja, pdfEncabezado, pdfCliente, pdfGracias, htmlFacturaPDF, pdfBloqueFactura, descargarPDF } from './pdf.js'
 
 // =============================
 // ELEMENTOS
@@ -161,29 +162,27 @@ async function cargarEstado() {
 // =============================
 // RESUMEN
 // =============================
-function calcularResumen() {
+function pagadoDeFactura(f) {
+  if (f.estado === 'pagado') return Number(f.total)
+  return abonos
+    .filter(a => a.factura_id === f.id)
+    .reduce((sum, a) => sum + Number(a.monto), 0)
+}
 
+function calcularTotales() {
   let totalFacturado = 0
   let totalPagado = 0
 
   facturas.forEach(f => {
-
     totalFacturado += Number(f.total)
-
-    let pagadoFactura = 0
-
-    if (f.estado === 'pagado') {
-      pagadoFactura = f.total
-    } else {
-      pagadoFactura = abonos
-        .filter(a => a.factura_id === f.id)
-        .reduce((sum, a) => sum + Number(a.monto), 0)
-    }
-
-    totalPagado += pagadoFactura
+    totalPagado += pagadoDeFactura(f)
   })
 
-  const debe = totalFacturado - totalPagado
+  return { totalFacturado, totalPagado, debe: totalFacturado - totalPagado }
+}
+
+function calcularResumen() {
+  const { totalFacturado, totalPagado, debe } = calcularTotales()
 
   totalFacturadoEl.textContent = `C$  ${totalFacturado.toFixed(2)}`
   totalPagadoEl.textContent = `C$  ${totalPagado.toFixed(2)}`
@@ -570,7 +569,9 @@ async function generarAbonoPDF({ factura, clienteNombre, ultimoAbono }) {
       .select('*')
       .eq('factura_id', factura.id);
 
-    const listaAbonos = abonosFactura || [];
+    // mismo orden que en el historial, para que el No. coincida
+    const listaAbonos = (abonosFactura || [])
+      .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
     const totalAbonado = listaAbonos
       .reduce((sum, a) => sum + Number(a.monto), 0);
@@ -581,141 +582,29 @@ async function generarAbonoPDF({ factura, clienteNombre, ultimoAbono }) {
     const index = listaAbonos.findIndex(a => a.id === ultimoAbono.id);
     const numeroAbono = `${factura.numero}.${index + 1}`;
 
-    // 1. CREAR HTML TEMPORAL
-    const temp = document.createElement('div');
+    const caja = (label, valor, color) => `
+      <div style="border:1px solid #eee; padding:5px; border-radius:6px;">
+        <div style="font-size:9.5px; color:#777;">${label}</div>
+        <div style="font-size:12px; font-weight:bold; color:${color};">C$ ${Number(valor).toFixed(2)}</div>
+      </div>`
 
-    
-    temp.innerHTML = `
-  <div style="
-    width: 100%;
-    max-width: 370px;
-    margin: auto;
-    padding: 10px;
-    font-family: Arial, sans-serif;
-    background: white;
-    color: #333;
-    font-size: 12px;
-  ">
+    const html = pdfHoja(`
+      ${pdfEncabezado('Comprobante de Abono', [`No. ${numeroAbono}`, fmtFecha(ultimoAbono.fecha)])}
+      ${pdfCliente({ ...clienteActual, nombre: clienteNombre || clienteActual?.nombre })}
+      <div style="margin-bottom:6px;"><b>Factura:</b> #${factura.numero} &nbsp;·&nbsp; ${factura.tipo?.toUpperCase() || ''}</div>
 
-  <!-- HEADER -->
-  <div style="
-    position: relative;
-    display: flex;
-    align-items: center;
-    margin-bottom: 10px;
-  ">
-
-    <!-- LOGO -->
-    <img src="imagenes/logo.png" style="height: 100px;" />
-
-    <!-- TITULO CENTRADO REAL -->
-    <div style="
-      position: absolute;
-      left: 50%;
-      transform: translateX(-50%);
-      text-align: center;
-    ">
-      <h2 style="margin: 0; font-size: 14px;">
-        Comprobante de Abono
-      </h2>
-      <p style="margin: 0; font-size: 11px; color: #666;">
-        No. ${numeroAbono}
-      </p>
-    </div>
-
-  </div>
-
-    <!-- INFO -->
-    <div style="margin-bottom: 8px; font-size: 12px; line-height:1.3;">
-      <p style="margin:2px 0;"><b>Fecha:</b> ${fmtFecha(ultimoAbono.fecha)}</p>
-      <p style="margin:2px 0;"><b>Cliente:</b> ${clienteNombre}</p>
-      <p style="margin:2px 0;"><b>Factura:</b> #${factura.numero}</p>
-    </div>
-
-    <hr style="margin: 8px 0;">
-
-    <!-- RESUMEN -->
-    <div style="
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      text-align: center;
-      margin-top: 6px;
-    ">
-
-      <div style="border: 1px solid #eee; padding: 6px; border-radius: 6px;">
-        <p style="font-size: 10px; color: #777; margin:0;">Total</p>
-        <p style="font-size: 12px; font-weight: bold; margin:2px 0 0;">
-          C$ ${Number(factura.total).toFixed(2)}
-        </p>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; text-align:center;">
+        ${caja('Total factura', factura.total, '#333')}
+        ${caja('Este abono', ultimoAbono.monto, 'green')}
+        ${caja('Restante', restante, '#d00')}
       </div>
 
-      <div style="border: 1px solid #eee; padding: 6px; border-radius: 6px;">
-        <p style="font-size: 10px; color: #777; margin:0;">Abono</p>
-        <p style="font-size: 12px; font-weight: bold; color: green; margin:2px 0 0;">
-          C$ ${Number(ultimoAbono.monto).toFixed(2)}
-        </p>
-      </div>
+      <div style="margin-top:6px;"><b>Total abonado:</b> C$ ${totalAbonado.toFixed(2)}</div>
 
-      <div style="border: 1px solid #eee; padding: 6px; border-radius: 6px;">
-        <p style="font-size: 10px; color: #777; margin:0;">Restante</p>
-        <p style="font-size: 12px; font-weight: bold; color: red; margin:2px 0 0;">
-          C$ ${restante.toFixed(2)}
-        </p>
-      </div>
+      ${pdfGracias()}
+    `)
 
-    </div>
-
-    <!-- TOTAL ABONADO -->
-    <div style="margin-top: 10px; font-size: 12px;">
-      <p style="margin:2px 0;"><b>Total abonado:</b> C$ ${totalAbonado.toFixed(2)}</p>
-    </div>
-
-    <!-- FOOTER -->
-    <div style="margin-top: 14px; text-align: center; font-size: 10px; color:#E13C96; font-weight:bold;">
-      <p style="margin:0;">Gracias por su preferencia, será un gusto atenderle nuevamente</p>
-    </div>
-
-  </div>
-`;
-
-    document.body.appendChild(temp)
-
-    const opt = {
-    margin: 0.2,
-    filename: `abono_${numeroAbono}.pdf`,
-    image: { type: 'jpeg', quality: 1 },
-    html2canvas: {
-      scale: 3,
-      useCORS: true,
-      scrollY: 0,
-      windowWidth: 400
-    },
-    jsPDF: {
-      unit: 'in',
-      format: [4.25, 5.5],
-      orientation: 'portrait'
-    },
-    pagebreak: { mode: ['avoid-all', 'css', 'legacy'], avoid: 'tr' }
-  }
-
-    await new Promise(requestAnimationFrame)
-    await new Promise(resolve => setTimeout(resolve, 400)) // más tiempo para móvil
-
-    const imgs = temp.querySelectorAll('img')
-    await Promise.all(
-      [...imgs].map(img => {
-        if (img.complete) return Promise.resolve()
-        return new Promise(res => {
-          img.onload = res
-          img.onerror = res
-        })
-      })
-    )
-
-    await html2pdf().set(opt).from(temp.firstElementChild).save();
-
-    document.body.removeChild(temp);
+    await descargarPDF(html, `abono_${numeroAbono}.pdf`)
 
   } catch (error) {
     console.error("Error generando PDF:", error);
@@ -825,13 +714,7 @@ window.descargarFacturaCompleta = async (facturaId) => {
   // DETALLES
   const { data: detalles } = await supabase
     .from('productos_factura')
-    .select(`
-      *,
-      subcategorias (
-        nombre,
-        categorias ( nombre )
-      )
-    `)
+    .select('*')
     .eq('factura_id', facturaId)
 
   // ABONOS
@@ -840,237 +723,100 @@ window.descargarFacturaCompleta = async (facturaId) => {
     .select('*')
     .eq('factura_id', facturaId)
 
-  const listaAbonos = abonosFactura || []
-
-  // ordenar (IMPORTANTE)
-  listaAbonos.sort((a, b) => new Date(a.fecha) - new Date(b.fecha))
-
-  const totalAbonado = listaAbonos.reduce(
-    (sum, a) => sum + Number(a.monto), 0
+  await descargarPDF(
+    htmlFacturaPDF(factura, clienteActual, detalles || [], abonosFactura || []),
+    `factura_${factura.numero}.pdf`
   )
+}
 
-  const restante = Number(factura.total) - totalAbonado
+// =============================
+// ESTADO DE CUENTA COMPLETO (todas las facturas + abonos en un PDF)
+// =============================
+// shortcut: todo va en un solo canvas; bien hasta ~20 facturas por cliente, si crece mucho generar por partes
+const btnEstadoCuentaPDF = document.getElementById('descargarEstadoCuentaPDF')
 
-  const totalCalculado = detalles.reduce(
-    (acc, d) => acc + (d.cantidad * d.precio), 0
-  )
+btnEstadoCuentaPDF.onclick = async () => {
+  if (btnEstadoCuentaPDF.disabled) return
+  if (!facturas.length) return alert('Este cliente no tiene facturas')
 
-  const temp = document.createElement('div')
+  const textoOriginal = btnEstadoCuentaPDF.innerHTML
+  btnEstadoCuentaPDF.disabled = true
+  btnEstadoCuentaPDF.textContent = 'Generando PDF...'
 
-  //  CLAVE ANTI BUG
-  temp.style.position = 'fixed'
-  temp.style.top = '-10000px'
-  temp.style.left = '-10000px'
+  try {
+    // de la más vieja a la más nueva
+    const lista = [...facturas].sort((a, b) => a.numero - b.numero)
 
-  // ===== HISTORIAL =====
-  let htmlAbonos = ''
+    const { data: detalles, error } = await supabase
+      .from('productos_factura')
+      .select('*')
+      .in('factura_id', lista.map(f => f.id))
+    if (error) throw error
 
-  if (listaAbonos.length && factura.tipo !== 'contado') {
-    htmlAbonos = `
-      <div style="margin-top:10px;">
-        <h3 style="font-size:13px; margin-bottom:4px;">
-          Historial de Abonos
-        </h3>
+    const { totalFacturado, totalPagado, debe } = calcularTotales()
 
-        <table style="width:100%; border-collapse: collapse; font-size:12px;">
-          <thead>
-            <tr style="background:#f5f5f5;">
-              <th style="padding:4px; border-bottom:1px solid #ddd;">No.</th>
-              <th style="padding:4px; border-bottom:1px solid #ddd;">Fecha</th>
-              <th style="padding:4px; border-bottom:1px solid #ddd;">Monto</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            ${
-              listaAbonos.map((a, index) => `
-                <tr>
-                  <td style="padding:4px; border-bottom:1px solid #eee;">
-                    ${factura.numero}.${index + 1}
-                  </td>
-
-                  <td style="padding:4px; border-bottom:1px solid #eee;">
-                    ${fmtFecha(a.fecha)}
-                  </td>
-
-                  <td style="padding:4px; text-align:right; border-bottom:1px solid #eee;">
-                    C$ ${Number(a.monto).toFixed(2)}
-                  </td>
-                </tr>
-              `).join('')
-            }
-          </tbody>
-        </table>
-
-        <div style="margin-top:6px; font-size:12px;">
-          <p style="margin:2px 0;"><b>Total abonado:</b> C$ ${totalAbonado.toFixed(2)}</p>
-          <p style="margin:2px 0;"><b>Restante:</b> C$ ${restante.toFixed(2)}</p>
-        </div>
-      </div>
-    `
-  }
-
-  // ===== HTML =====
-  temp.innerHTML = `
-  <div style="
-    max-width: 370px;
-    margin: auto;
-    padding: 10px;
-    font-family: Arial, sans-serif;
-    background: white;
-    color: #333;
-    font-size: 12px;
-  ">
-
-    <!-- HEADER -->
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-
-      <img src="imagenes/logo.png" style="height:100px;" />
-
-      <div style="text-align:right;">
-        <h2 style="margin:0; font-size:14px;">
-          Factura #${factura.numero}
-        </h2>
-
-        <p style="margin:0; font-size:11px;">
-          ${fmtFecha(factura.fecha)}
-        </p>
-
-        <p style="margin:0; font-size:11px;">
-          ${factura.tipo.toUpperCase()}
-        </p>
-      </div>
-    </div>
-
-    <!-- CLIENTE -->
-    <div style="margin-bottom:6px; font-size:12px; line-height:1.3;">
-      <p style="margin:2px 0;"><b>Cliente:</b> ${clienteActual?.nombre || ''}</p>
-      <p style="margin:2px 0;"><b>Dirección:</b> ${clienteActual?.direccion || '-'}</p>
-      <p style="margin:2px 0;"><b>Tel:</b> ${clienteActual?.telefono || '-'}</p>
-    </div>
-
-    <hr style="margin:6px 0;">
-
-    <!-- TABLA -->
-    <table style="width:100%; border-collapse: collapse; font-size:12px;">
-      <thead>
-        <tr style="background:#f5f5f5;">
-          <th style="padding:4px; border-bottom:1px solid #ddd;">Producto</th>
-          <th style="padding:4px; border-bottom:1px solid #ddd;">Cant.</th>
-          <th style="padding:4px; border-bottom:1px solid #ddd;">Precio</th>
-          <th style="padding:4px; border-bottom:1px solid #ddd;">Total</th>
+    const filas = lista.map(f => {
+      const pagado = pagadoDeFactura(f)
+      return `
+        <tr>
+          <td style="padding:3px 4px; border-bottom:1px solid #eee;">#${f.numero}</td>
+          <td style="padding:3px 4px; border-bottom:1px solid #eee;">${fmtFecha(f.fecha)}</td>
+          <td style="padding:3px 4px; text-align:right; white-space:nowrap; border-bottom:1px solid #eee;">${Number(f.total).toFixed(2)}</td>
+          <td style="padding:3px 4px; text-align:right; white-space:nowrap; border-bottom:1px solid #eee;">${(Number(f.total) - pagado).toFixed(2)}</td>
         </tr>
-      </thead>
+      `
+    }).join('')
 
-      <tbody>
-        ${
-          detalles.map(d => `
-            <tr>
-              <td style="padding:4px; border-bottom:1px solid #eee;">
-                ${d.descripcion || ''}
-              </td>
+    const th = 'padding:3px 4px; font-weight:bold; color:#B02A75; background:#FDEEF6;'
+    const caja = (label, valor, color) => `
+      <div style="border:1px solid #eee; padding:5px; border-radius:6px;">
+        <div style="font-size:9.5px; color:#777;">${label}</div>
+        <div style="font-size:12px; font-weight:bold; color:${color};">C$ ${valor.toFixed(2)}</div>
+      </div>`
 
-              <td style="padding:4px; text-align:center; border-bottom:1px solid #eee;">
-                ${d.cantidad}
-              </td>
+    const portada = `
+      ${pdfEncabezado('Estado de Cuenta', [new Date().toLocaleDateString()])}
+      ${pdfCliente(clienteActual)}
 
-              <td style="padding:4px; text-align:right; border-bottom:1px solid #eee;">
-                C$ ${Number(d.precio).toFixed(2)}
-              </td>
-
-              <td style="padding:4px; text-align:right; border-bottom:1px solid #eee;">
-                C$ ${(d.cantidad * d.precio).toFixed(2)}
-              </td>
-            </tr>
-          `).join('')
-        }
-      </tbody>
-    </table>
-
-    <!-- TOTAL -->
-    <div style="display:flex; justify-content:flex-end; margin-top:8px;">
-      <div style="
-        border:1px solid #ddd;
-        padding:6px 10px;
-        border-radius:6px;
-        font-size:12px;
-        min-width: 160px;
-      ">
-        ${Number(factura.saldo_anterior) > 0 ? `
-          <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
-            <span>Subtotal:</span>
-            <span>C$ ${totalCalculado.toFixed(2)}</span>
-          </div>
-          <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
-            <span>Saldo anterior:</span>
-            <span>C$ ${Number(factura.saldo_anterior).toFixed(2)}</span>
-          </div>
-        ` : ''}
-        <div style="display:flex; justify-content:space-between; font-size:13px; border-top:1px solid #ddd; padding-top:3px;">
-          <b>Total:</b>
-          <b>C$ ${Number(factura.total).toFixed(2)}</b>
-        </div>
+      <!-- RESUMEN -->
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; text-align:center; margin-bottom:6px;">
+        ${caja('Facturado', totalFacturado, '#333')}
+        ${caja('Pagado', totalPagado, 'green')}
+        ${caja('Debe', debe, '#d00')}
       </div>
-    </div>
 
-    ${htmlAbonos}
+      <!-- LISTA DE FACTURAS -->
+      <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
+        <thead>
+          <tr>
+            <th style="${th} text-align:left;">Factura</th>
+            <th style="${th} text-align:left;">Fecha</th>
+            <th style="${th} text-align:right;">Total</th>
+            <th style="${th} text-align:right;">Pendiente</th>
+          </tr>
+        </thead>
+        <tbody>${filas}</tbody>
+      </table>
+    `
 
-    <!-- FOOTER -->
-    <div style="margin-top:12px; text-align:center; font-size:10px; color:#E13C96; font-weight:bold;">
-      Gracias por su preferencia, será un gusto atenderle nuevamente
-    </div>
+    // facturas seguidas (sin logo repetido); una factura no se parte si cabe en una hoja
+    const bloques = lista.map(f => pdfBloqueFactura(
+      f,
+      (detalles || []).filter(d => d.factura_id === f.id),
+      abonos.filter(a => a.factura_id === f.id)
+    )).join('')
 
-  </div>
-  `
+    const html = pdfHoja(portada + bloques + pdfGracias())
 
-  document.body.appendChild(temp)
-
-  // =============================
-  // FIX PRO (CLAVE)
-  // =============================
-  await new Promise(requestAnimationFrame)
-  await new Promise(resolve => setTimeout(resolve, 800))
-
-  const imgs = temp.querySelectorAll('img')
-  await Promise.all([...imgs].map(img => {
-    return new Promise(res => {
-      if (img.complete) return res()
-      img.onload = res
-      img.onerror = res
-    })
-  }))
-
-  if (window.innerWidth < 768) {
-    await new Promise(resolve => setTimeout(resolve, 800))
+    const nombreArchivo = (clienteActual?.nombre || 'cliente').trim().replace(/\s+/g, '_')
+    await descargarPDF(html, `estado_cuenta_${nombreArchivo}.pdf`)
+  } catch (err) {
+    console.error(err)
+    alert('Error al generar el estado de cuenta, revisa tu conexión')
+  } finally {
+    btnEstadoCuentaPDF.disabled = false
+    btnEstadoCuentaPDF.innerHTML = textoOriginal
   }
-
-  // =============================
-  // GENERAR PDF
-  // =============================
-  await html2pdf()
-    .from(temp.firstElementChild)
-    .set({
-      margin: 0.2,
-      filename: `factura_${factura.numero}.pdf`,
-      image: { type: 'jpeg', quality: 1 },
-      html2canvas: {
-        scale: window.innerWidth < 768 ? 2 : 2.5,
-        useCORS: true,
-        scrollY: 0
-      },
-      jsPDF: {
-        unit: 'in',
-        format: [4.25, 5.5],
-        orientation: 'portrait'
-      },
-      pagebreak: {
-        mode: ['avoid-all', 'css', 'legacy'],
-        avoid: 'tr'
-      }
-    })
-    .save()
-
-  document.body.removeChild(temp)
 }
 
 // =============================
