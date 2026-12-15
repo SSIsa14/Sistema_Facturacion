@@ -1,5 +1,5 @@
 import { supabase } from './supabase.js'
-import { pdfHoja, pdfEncabezado, pdfCliente, pdfGracias, htmlFacturaPDF, pdfBloqueFactura, descargarPDF } from './pdf.js'
+import { pdfHoja, pdfEncabezado, pdfCliente, pdfCajas, pdfTablaSimple, pdfGracias, htmlFacturaPDF, pdfBloqueFactura, descargarPDF } from './pdf.js'
 
 // =============================
 // ELEMENTOS
@@ -582,24 +582,18 @@ async function generarAbonoPDF({ factura, clienteNombre, ultimoAbono }) {
     const index = listaAbonos.findIndex(a => a.id === ultimoAbono.id);
     const numeroAbono = `${factura.numero}.${index + 1}`;
 
-    const caja = (label, valor, color) => `
-      <div style="border:1px solid #eee; padding:5px; border-radius:6px;">
-        <div style="font-size:9.5px; color:#777;">${label}</div>
-        <div style="font-size:12px; font-weight:bold; color:${color};">C$ ${Number(valor).toFixed(2)}</div>
-      </div>`
-
     const html = pdfHoja(`
       ${pdfEncabezado('Comprobante de Abono', [`No. ${numeroAbono}`, fmtFecha(ultimoAbono.fecha)])}
       ${pdfCliente({ ...clienteActual, nombre: clienteNombre || clienteActual?.nombre })}
-      <div style="margin-bottom:6px;"><b>Factura:</b> #${factura.numero} &nbsp;·&nbsp; ${factura.tipo?.toUpperCase() || ''}</div>
+      <div style="margin-bottom:5px;"><span style="color:#777;">Factura:</span> <b>#${factura.numero}</b> &nbsp;·&nbsp; ${factura.tipo?.toUpperCase() || ''}</div>
 
-      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; text-align:center;">
-        ${caja('Total factura', factura.total, '#333')}
-        ${caja('Este abono', ultimoAbono.monto, 'green')}
-        ${caja('Restante', restante, '#d00')}
-      </div>
+      ${pdfCajas([
+        { label: 'Total factura', valor: factura.total },
+        { label: 'Este abono', valor: ultimoAbono.monto, color: 'green' },
+        { label: 'Restante', valor: restante, color: '#d00' }
+      ])}
 
-      <div style="margin-top:6px;"><b>Total abonado:</b> C$ ${totalAbonado.toFixed(2)}</div>
+      <div><span style="color:#777;">Total abonado:</span> <b>C$ ${totalAbonado.toFixed(2)}</b></div>
 
       ${pdfGracias()}
     `)
@@ -755,51 +749,26 @@ btnEstadoCuentaPDF.onclick = async () => {
 
     const { totalFacturado, totalPagado, debe } = calcularTotales()
 
-    const filas = lista.map(f => {
-      const pagado = pagadoDeFactura(f)
-      return `
-        <tr>
-          <td style="padding:3px 4px; border-bottom:1px solid #eee;">#${f.numero}</td>
-          <td style="padding:3px 4px; border-bottom:1px solid #eee;">${fmtFecha(f.fecha)}</td>
-          <td style="padding:3px 4px; text-align:right; white-space:nowrap; border-bottom:1px solid #eee;">${Number(f.total).toFixed(2)}</td>
-          <td style="padding:3px 4px; text-align:right; white-space:nowrap; border-bottom:1px solid #eee;">${(Number(f.total) - pagado).toFixed(2)}</td>
-        </tr>
-      `
-    }).join('')
-
-    const th = 'padding:3px 4px; font-weight:bold; color:#B02A75; background:#FDEEF6;'
-    const caja = (label, valor, color) => `
-      <div style="border:1px solid #eee; padding:5px; border-radius:6px;">
-        <div style="font-size:9.5px; color:#777;">${label}</div>
-        <div style="font-size:12px; font-weight:bold; color:${color};">C$ ${valor.toFixed(2)}</div>
-      </div>`
-
     const portada = `
       ${pdfEncabezado('Estado de Cuenta', [new Date().toLocaleDateString()])}
       ${pdfCliente(clienteActual)}
-
-      <!-- RESUMEN -->
-      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; text-align:center; margin-bottom:6px;">
-        ${caja('Facturado', totalFacturado, '#333')}
-        ${caja('Pagado', totalPagado, 'green')}
-        ${caja('Debe', debe, '#d00')}
-      </div>
-
-      <!-- LISTA DE FACTURAS -->
-      <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
-        <thead>
-          <tr>
-            <th style="${th} text-align:left;">Factura</th>
-            <th style="${th} text-align:left;">Fecha</th>
-            <th style="${th} text-align:right;">Total</th>
-            <th style="${th} text-align:right;">Pendiente</th>
-          </tr>
-        </thead>
-        <tbody>${filas}</tbody>
-      </table>
+      ${pdfCajas([
+        { label: 'Facturado', valor: totalFacturado },
+        { label: 'Pagado', valor: totalPagado, color: 'green' },
+        { label: 'Debe', valor: debe, color: '#d00' }
+      ])}
+      ${pdfTablaSimple(
+        [['Factura', 'left'], ['Fecha', 'left'], ['Total', 'right'], ['Pendiente', 'right']],
+        lista.map(f => [
+          `#${f.numero}`,
+          fmtFecha(f.fecha),
+          Number(f.total).toFixed(2),
+          (Number(f.total) - pagadoDeFactura(f)).toFixed(2)
+        ])
+      )}
     `
 
-    // facturas seguidas (sin logo repetido); una factura no se parte si cabe en una hoja
+    // facturas seguidas (sin logo repetido); pueden seguir en la otra hoja sin partir filas
     const bloques = lista.map(f => pdfBloqueFactura(
       f,
       (detalles || []).filter(d => d.factura_id === f.id),

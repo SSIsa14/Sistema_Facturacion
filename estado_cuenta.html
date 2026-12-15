@@ -294,10 +294,11 @@
 
       <!-- SALDO ANTERIOR -->
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Saldo anterior</label>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Saldo no registrado</label>
         <input id="editSaldoAnterior" type="number" min="0" step="0.01"
           class="w-full p-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/40"
           placeholder="0.00">
+        <p class="text-xs text-gray-500 mt-1">Deuda de antes que no está en el sistema (por ejemplo, del cuaderno). No pongas aquí lo que debe de otras facturas: eso ya se suma solo.</p>
       </div>
 
       <!-- PRODUCTOS -->
@@ -320,7 +321,7 @@
           <span>C$ <span id="editSubtotal">0.00</span></span>
         </div>
         <div class="flex justify-between text-gray-500">
-          <span>Saldo anterior:</span>
+          <span>Saldo no registrado:</span>
           <span>C$ <span id="editSaldoDisplay">0.00</span></span>
         </div>
         <div class="flex justify-between font-bold text-gray-800 text-base border-t pt-2 mt-2">

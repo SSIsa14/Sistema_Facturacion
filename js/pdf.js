@@ -1,9 +1,14 @@
 // =============================
 // DISEÑO COMÚN DE TODOS LOS PDFs (hoja 4.25 x 5.5 in)
 // =============================
+// Saltos de página: una factura puede seguir en la hoja siguiente,
+// pero nunca se parte una fila ni un bloque marcado con class="pdf-keep".
 
 const ROSA = '#E13C96'
+const ROSA_OSCURO = '#B02A75'
 const ROSA_CLARO = '#FDEEF6'
+const GRIS_CLARO = '#F6F6F6'
+const LINEA = '#EDEDED'
 
 const dinero = n => Number(n || 0).toFixed(2)
 
@@ -13,14 +18,29 @@ export function fmtFecha(fecha) {
   return new Date(str).toLocaleDateString()
 }
 
-const th = 'padding:3px 4px; font-weight:bold; color:#B02A75; background:' + ROSA_CLARO + ';'
-const td = 'padding:3px 4px; border-bottom:1px solid #eee; vertical-align:top;'
+// estilos de tabla
 const num = 'text-align:right; white-space:nowrap;'
+const td = `padding:2px 4px; border-bottom:1px solid ${LINEA}; vertical-align:top;`
+const thRosa = `padding:3px 4px 2px; font-size:8.5px; font-weight:bold; text-transform:uppercase; letter-spacing:.3px; color:${ROSA_OSCURO}; border-bottom:1px solid ${ROSA};`
+const thGris = `padding:2px 4px; font-size:8.5px; font-weight:bold; text-transform:uppercase; letter-spacing:.3px; color:#666; background:${GRIS_CLARO};`
+
+function tabla(columnas, filas, estiloTh) {
+  return `
+    <table style="width:100%; border-collapse:collapse; font-size:9.5px;">
+      <thead>
+        <tr>${columnas.map(([titulo, alinear]) => `<th style="${estiloTh} text-align:${alinear};">${titulo}</th>`).join('')}</tr>
+      </thead>
+      <tbody>
+        ${filas.map(celdas => `
+          <tr>${celdas.map((valor, i) => `<td style="${td} ${columnas[i][1] === 'right' ? num : `text-align:${columnas[i][1]};`}">${valor}</td>`).join('')}</tr>`).join('')}
+      </tbody>
+    </table>`
+}
 
 // Hoja completa: sin padding propio, el margen lo pone el PDF
 export function pdfHoja(contenido) {
   return `
-  <div style="width:100%; font-family: Arial, sans-serif; background:white; color:#333; font-size:11px; line-height:1.3;">
+  <div style="width:100%; font-family: Arial, sans-serif; background:white; color:#333; font-size:10px; line-height:1.3;">
     ${contenido}
   </div>`
 }
@@ -28,54 +48,56 @@ export function pdfHoja(contenido) {
 // Logo a la izquierda, título y datos a la derecha
 export function pdfEncabezado(titulo, lineas = []) {
   return `
-    <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:5px; margin-bottom:6px; border-bottom:2px solid ${ROSA};">
-      <img src="imagenes/logo_pdf.png" style="height:44px; width:auto;" />
+    <div class="pdf-keep" style="display:flex; justify-content:space-between; align-items:center; padding-bottom:4px; margin-bottom:5px; border-bottom:2px solid ${ROSA};">
+      <img src="imagenes/logo_pdf.png" style="height:38px; width:auto;" />
       <div style="text-align:right;">
-        <div style="font-size:14px; font-weight:bold; color:${ROSA};">${titulo}</div>
-        ${lineas.filter(Boolean).map(l => `<div style="font-size:10px; color:#666;">${l}</div>`).join('')}
+        <div style="font-size:12.5px; font-weight:bold; color:${ROSA};">${titulo}</div>
+        ${lineas.filter(Boolean).map(l => `<div style="font-size:9px; color:#777;">${l}</div>`).join('')}
       </div>
     </div>`
 }
 
 export function pdfCliente(cliente) {
   const extra = [
-    cliente?.direccion?.trim() && `<b>Dir:</b> ${cliente.direccion}`,
-    cliente?.telefono?.trim() && `<b>Tel:</b> ${cliente.telefono}`
+    cliente?.direccion?.trim() && `Dir: ${cliente.direccion}`,
+    cliente?.telefono?.trim() && `Tel: ${cliente.telefono}`
   ].filter(Boolean).join(' &nbsp;·&nbsp; ')
 
   return `
-    <div style="margin-bottom:6px; font-size:11px;">
-      <div><b>Cliente:</b> ${cliente?.nombre || ''}</div>
-      ${extra ? `<div style="color:#555;">${extra}</div>` : ''}
+    <div class="pdf-keep" style="margin-bottom:6px;">
+      <div><span style="color:#777;">Cliente:</span> <b>${cliente?.nombre || ''}</b></div>
+      ${extra ? `<div style="font-size:9px; color:#777;">${extra}</div>` : ''}
     </div>`
 }
 
-export function pdfTablaProductos(detalles) {
+// Cajitas de resumen (Total / Abono / Restante, etc.)
+export function pdfCajas(items) {
   return `
-    <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
-      <thead>
-        <tr>
-          <th style="${th} text-align:left;">Producto</th>
-          <th style="${th} text-align:center;">Cant.</th>
-          <th style="${th} ${num}">Precio</th>
-          <th style="${th} ${num}">Total</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${detalles.map(d => `
-          <tr>
-            <td style="${td}">${d.descripcion || ''}</td>
-            <td style="${td} text-align:center;">${d.cantidad}</td>
-            <td style="${td} ${num}">${dinero(d.precio)}</td>
-            <td style="${td} ${num}">${dinero(d.cantidad * d.precio)}</td>
-          </tr>`).join('')}
-      </tbody>
-    </table>`
+    <div class="pdf-keep" style="display:flex; gap:5px; margin-bottom:6px;">
+      ${items.map(({ label, valor, color = '#333' }) => `
+        <div style="flex:1; text-align:center; background:${GRIS_CLARO}; padding:4px 2px; border-radius:5px;">
+          <div style="font-size:8px; color:#888; text-transform:uppercase; letter-spacing:.3px;">${label}</div>
+          <div style="font-size:11px; font-weight:bold; color:${color};">C$ ${dinero(valor)}</div>
+        </div>`).join('')}
+    </div>`
 }
 
-function filaTotal(label, valor, fuerte = false) {
+// Tabla simple con encabezado gris (lista de facturas del estado de cuenta)
+export function pdfTablaSimple(columnas, filas) {
+  return tabla(columnas, filas, thGris)
+}
+
+export function pdfTablaProductos(detalles) {
+  return tabla(
+    [['Producto', 'left'], ['Cant.', 'center'], ['Precio', 'right'], ['Total', 'right']],
+    detalles.map(d => [d.descripcion || '', d.cantidad, dinero(d.precio), dinero(d.cantidad * d.precio)]),
+    thRosa
+  )
+}
+
+function filaTotal(label, valor, fuerte = false, conLinea = false) {
   return `
-    <div style="display:flex; justify-content:space-between; gap:12px; ${fuerte ? `font-size:12px; font-weight:bold; color:${ROSA}; border-top:1px solid #ddd; padding-top:2px; margin-top:2px;` : ''}">
+    <div style="display:flex; justify-content:space-between; gap:12px; ${fuerte ? `font-size:11px; font-weight:bold; color:${ROSA};` : 'color:#555;'} ${conLinea ? 'border-top:1px solid #ddd; padding-top:2px; margin-top:2px;' : ''}">
       <span>${label}</span><span style="white-space:nowrap;">C$ ${dinero(valor)}</span>
     </div>`
 }
@@ -85,10 +107,10 @@ export function pdfTotales(factura, detalles) {
   const saldo = Number(factura.saldo_anterior) || 0
 
   return `
-    <div style="display:flex; justify-content:flex-end; margin-top:5px;">
-      <div style="min-width:150px; font-size:11px;">
-        ${saldo > 0 ? filaTotal('Subtotal:', subtotal) + filaTotal('Saldo anterior:', saldo) : ''}
-        ${filaTotal('Total:', factura.total, true)}
+    <div class="pdf-keep" style="display:flex; justify-content:flex-end; margin-top:4px;">
+      <div style="min-width:145px; background:${GRIS_CLARO}; padding:3px 7px; border-radius:5px;">
+        ${saldo > 0 ? filaTotal('Subtotal', subtotal) + filaTotal('Saldo anterior', saldo) : ''}
+        ${filaTotal('Total', factura.total, true, saldo > 0)}
       </div>
     </div>`
 }
@@ -101,35 +123,23 @@ export function pdfAbonos(factura, abonosFactura) {
   const abonado = lista.reduce((s, a) => s + Number(a.monto), 0)
 
   return `
-    <div style="margin-top:6px;">
-      <div style="font-size:11px; font-weight:bold; margin-bottom:2px;">Abonos</div>
-      <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
-        <thead>
-          <tr>
-            <th style="${th} text-align:left;">No.</th>
-            <th style="${th} text-align:left;">Fecha</th>
-            <th style="${th} ${num}">Monto</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${lista.map((a, i) => `
-            <tr>
-              <td style="${td}">${factura.numero}.${i + 1}</td>
-              <td style="${td}">${fmtFecha(a.fecha)}</td>
-              <td style="${td} ${num}">C$ ${dinero(a.monto)}</td>
-            </tr>`).join('')}
-        </tbody>
-      </table>
-      <div style="display:flex; justify-content:space-between; margin-top:3px; font-size:11px;">
-        <span><b>Abonado:</b> C$ ${dinero(abonado)}</span>
-        <span><b>Restante:</b> C$ ${dinero(Number(factura.total) - abonado)}</span>
+    <div class="pdf-keep" style="margin-top:6px;">
+      <div style="font-size:9px; font-weight:bold; color:#666; text-transform:uppercase; letter-spacing:.3px; margin-bottom:1px;">Abonos</div>
+      ${tabla(
+        [['No.', 'left'], ['Fecha', 'left'], ['Monto', 'right']],
+        lista.map((a, i) => [`${factura.numero}.${i + 1}`, fmtFecha(a.fecha), `C$ ${dinero(a.monto)}`]),
+        thGris
+      )}
+      <div style="display:flex; justify-content:space-between; margin-top:2px; font-size:9.5px;">
+        <span><span style="color:#777;">Abonado:</span> <b>C$ ${dinero(abonado)}</b></span>
+        <span><span style="color:#777;">Restante:</span> <b style="color:${ROSA_OSCURO};">C$ ${dinero(Number(factura.total) - abonado)}</b></span>
       </div>
     </div>`
 }
 
 export function pdfGracias() {
   return `
-    <div style="margin-top:8px; text-align:center; font-size:9.5px; color:${ROSA}; font-weight:bold;">
+    <div class="pdf-keep" style="margin-top:8px; padding-top:5px; border-top:1px dashed #E9B3D0; text-align:center; font-size:9px; color:${ROSA}; font-weight:bold;">
       Gracias por su preferencia, será un gusto atenderle nuevamente
     </div>`
 }
@@ -150,12 +160,15 @@ export function htmlFacturaPDF(factura, cliente, detalles, abonosFactura = []) {
 export function pdfBloqueFactura(factura, detalles, abonosFactura) {
   return `
     <div style="margin-top:10px;">
-      <div style="display:flex; justify-content:space-between; align-items:baseline; border-bottom:1px solid ${ROSA}; padding-bottom:2px; margin-bottom:3px;">
-        <b style="font-size:12px; color:${ROSA};">Factura #${factura.numero}</b>
-        <span style="font-size:10px; color:#666;">${fmtFecha(factura.fecha)} · ${factura.tipo?.toUpperCase() || ''}</span>
+      <!-- título + productos + totales juntos; los abonos sí pueden pasar a la otra hoja -->
+      <div class="pdf-keep">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; background:${ROSA_CLARO}; border-left:3px solid ${ROSA}; border-radius:3px; padding:3px 6px; margin-bottom:2px;">
+          <b style="font-size:11px; color:${ROSA_OSCURO};">Factura #${factura.numero}</b>
+          <span style="font-size:9px; color:#777;">${fmtFecha(factura.fecha)} · ${factura.tipo?.toUpperCase() || ''}</span>
+        </div>
+        ${pdfTablaProductos(detalles)}
+        ${pdfTotales(factura, detalles)}
       </div>
-      ${pdfTablaProductos(detalles)}
-      ${pdfTotales(factura, detalles)}
       ${pdfAbonos(factura, abonosFactura)}
     </div>`
 }
@@ -193,7 +206,8 @@ export async function descargarPDF(html, filename) {
           windowWidth: document.documentElement.clientWidth
         },
         jsPDF: { unit: 'in', format: [4.25, 5.5], orientation: 'portrait' },
-        pagebreak: { mode: ['avoid-all', 'css', 'legacy'], avoid: 'tr' }
+        // sin 'avoid-all': así una factura larga sigue en la otra hoja en vez de dejar un hueco
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.pdf-keep'] }
       })
       .save()
   } finally {
