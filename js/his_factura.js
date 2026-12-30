@@ -1,12 +1,17 @@
 import { supabase } from './supabase.js'
 import { htmlFacturaPDF, descargarPDF } from './pdf.js'
+import { abrirDetalleFactura } from './factura_detalle.js'
+import { fechaLocal } from './finanzas_analytics.js'
+import { montarSelectorMetodoPago, registrarPago } from './pagos.js'
 
 // =============================
 // ELEMENTOS
 // =============================
 const lista = document.getElementById('listaFacturas')
 const buscarNumero = document.getElementById('buscarNumero')
-const buscarCliente = document.getElementById('buscarCliente')
+const clienteFiltro = document.getElementById('clienteFiltro')
+const mesFiltro = document.getElementById('mesFiltro')
+const anioFiltro = document.getElementById('anioFiltro')
 
 const filtroTodos = document.getElementById('filtroTodos')
 const filtroPendiente = document.getElementById('filtroPendiente')
@@ -14,9 +19,6 @@ const filtroPagado = document.getElementById('filtroPagado')
 const filtroAbonado = document.getElementById('filtroAbonado')
 const filtroFecha = document.getElementById('filtroFecha')
 
-const modal = document.getElementById('modalDetalle')
-const detalleContenido = document.getElementById('detalleContenido')
-const cerrarDetalle = document.getElementById('cerrarDetalle')
 const modalAbonoFactura = document.getElementById('modalAbonoFactura')
 const formAbonoFactura = document.getElementById('formAbonoFactura')
 const montoAbonoFactura = document.getElementById('montoAbonoFactura')
@@ -24,6 +26,7 @@ const pendienteAbonoFactura = document.getElementById('pendienteAbonoFactura')
 const restanteAbonoFactura = document.getElementById('restanteAbonoFactura')
 const fechaAbonoFactura = document.getElementById('fechaAbonoFactura')
 const errorAbonoFactura = document.getElementById('errorAbonoFactura')
+const metodoAbonoHistorial = montarSelectorMetodoPago(document.getElementById('metodoAbonoHistorial'))
 
 // PDF
 const pdfContainer = document.getElementById('pdfContainer')
@@ -43,13 +46,38 @@ let pendienteAbonando = 0
 // CARGAR FACTURAS
 // =============================
 async function cargarFacturas() {
-  const { data } = await supabase
-    .from('facturas')
-    .select(`*, clientes ( nombre )`)
-    .order('numero', { ascending: false })
-
-  facturas = data || []
+  const todas = []
+  for (let inicio = 0; ; inicio += 1000) {
+    const { data, error } = await supabase.from('facturas')
+      .select('*, clientes(nombre)').order('numero', { ascending: false })
+      .range(inicio, inicio + 999)
+    if (error) throw error
+    todas.push(...(data || []))
+    if (!data || data.length < 1000) break
+  }
+  facturas = todas
+  llenarFiltros()
   filtrar()
+}
+
+function llenarFiltros() {
+  const clienteSeleccionado = clienteFiltro.value
+  const clientes = new Map(facturas.filter(f => f.cliente_id && f.clientes?.nombre)
+    .map(f => [String(f.cliente_id), f.clientes.nombre]))
+  clienteFiltro.replaceChildren(new Option('Todos los clientes', 'todos'))
+  const clientesOrdenados = [...clientes.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'))
+  clientesOrdenados
+    .forEach(([id, nombre]) => clienteFiltro.add(new Option(nombre, id)))
+  clienteFiltro.value = clientes.has(clienteSeleccionado) ? clienteSeleccionado : 'todos'
+  clienteFiltro.dispatchEvent(new Event('ui-select:sync'))
+
+  const anioSeleccionado = anioFiltro.value
+  const anios = [...new Set(facturas.map(f => fechaLocal(f.fecha).slice(0, 4)).filter(Boolean))]
+    .sort((a, b) => b.localeCompare(a))
+  anioFiltro.replaceChildren(new Option('Todos los años', ''))
+  anios.forEach(anio => anioFiltro.add(new Option(anio, anio)))
+  anioFiltro.value = anios.includes(anioSeleccionado) ? anioSeleccionado : ''
+  anioFiltro.dispatchEvent(new Event('ui-select:sync'))
 }
 
 // =============================
@@ -84,6 +112,10 @@ function badgeEstado(estado) {
 // =============================
 function renderFacturas(listaData) {
   lista.innerHTML = ''
+  if (!listaData.length) {
+    lista.innerHTML = '<p class="bg-white border rounded-2xl p-6 text-center text-gray-500">No hay facturas con estos filtros.</p>'
+    return
+  }
 
   listaData.forEach(f => {
 
@@ -200,6 +232,7 @@ window.abrirAbonoFactura = async id => {
     restanteAbonoFactura.textContent = pendiente.toFixed(2)
     montoAbonoFactura.value = ''
     montoAbonoFactura.max = pendiente.toFixed(2)
+    metodoAbonoHistorial.establecer()
     const hoy = new Date()
     fechaAbonoFactura.value = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`
     modalAbonoFactura.classList.remove('hidden')
@@ -232,21 +265,13 @@ formAbonoFactura.addEventListener('submit', async e => {
         Math.abs(monto * 100 - Math.round(monto * 100)) > 1e-8 || !fechaAbonoFactura.value) {
       throw new Error(`El abono debe estar entre C$ 0.01 y C$ ${pendiente.toFixed(2)}`)
     }
-    const fecha = new Date(`${fechaAbonoFactura.value}T12:00:00`)
-    if (Number.isNaN(fecha.getTime())) throw new Error('Selecciona una fecha válida')
-
-    const { data: abono, error: errorInsertar } = await supabase.from('abonos')
-      .insert([{ factura_id: facturaAbonando.id, monto, fecha: fecha.toISOString() }])
-      .select().single()
-    if (errorInsertar) throw errorInsertar
-
-    const estado = monto >= pendiente ? 'pagado' : 'abonado'
-    const { error: errorEstado } = await supabase.from('facturas')
-      .update({ estado }).eq('id', facturaAbonando.id)
-    if (errorEstado) {
-      await supabase.from('abonos').delete().eq('id', abono.id)
-      throw errorEstado
-    }
+    await registrarPago({
+      clienteId: facturaAbonando.cliente_id,
+      facturaId: facturaAbonando.id,
+      monto,
+      fecha: fechaAbonoFactura.value,
+      metodoPago: metodoAbonoHistorial.obtener()
+    })
 
     modalAbonoFactura.classList.add('hidden')
     modalAbonoFactura.classList.remove('flex')
@@ -260,34 +285,23 @@ formAbonoFactura.addEventListener('submit', async e => {
   }
 })
 
-function formatearFechaGuate(fecha) {
-  if (!fecha) return ''
-
-  return new Date(fecha).toLocaleDateString('sv-SE', {
-    timeZone: 'America/Guatemala'
-  }) // YYYY-MM-DD
-}
-
 // =============================
 // FILTRAR
 // =============================
 function filtrar() {
   const num = buscarNumero.value.toLowerCase()
-  const cli = buscarCliente.value.toLowerCase()
   const fecha = filtroFecha.value
+  const mes = mesFiltro.value
+  const anio = anioFiltro.value
+  const cliente = clienteFiltro.value
 
   let filtrados = facturas.filter(f => {
-
-    const matchNumero = f.numero.toString().includes(num)
-    const matchCliente = f.clientes?.nombre?.toLowerCase().includes(cli)
-
-    let matchFecha = true
-
-    if (fecha) {
-      matchFecha = formatearFechaGuate(f.fecha) === fecha
-    }
-
-    return matchNumero && matchCliente && matchFecha
+    const dia = fechaLocal(f.fecha)
+    return String(f.numero).includes(num) &&
+      (cliente === 'todos' || String(f.cliente_id) === cliente) &&
+      (!fecha || dia === fecha) &&
+      (!mes || dia.slice(5, 7) === mes) &&
+      (!anio || dia.slice(0, 4) === anio)
   })
 
   if (filtroEstado !== 'todos') {
@@ -299,8 +313,30 @@ function filtrar() {
 
 // EVENTOS
 buscarNumero.addEventListener('input', filtrar)
-buscarCliente.addEventListener('input', filtrar)
-filtroFecha.addEventListener('change', filtrar)
+clienteFiltro.addEventListener('change', filtrar)
+const selectsPeriodo = [mesFiltro, anioFiltro]
+selectsPeriodo.forEach(select => select.addEventListener('change', () => {
+  filtroFecha.value = ''
+  filtrar()
+}))
+filtroFecha.addEventListener('change', () => {
+  mesFiltro.value = ''
+  anioFiltro.value = ''
+  mesFiltro.dispatchEvent(new Event('ui-select:sync'))
+  anioFiltro.dispatchEvent(new Event('ui-select:sync'))
+  filtrar()
+})
+document.getElementById('limpiarFiltros').addEventListener('click', () => {
+  buscarNumero.value = ''
+  clienteFiltro.value = 'todos'
+  mesFiltro.value = ''
+  anioFiltro.value = ''
+  filtroFecha.value = ''
+  const selects = [clienteFiltro, mesFiltro, anioFiltro]
+  selects.forEach(select => select.dispatchEvent(new Event('ui-select:sync')))
+  filtroEstado = 'todos'
+  filtrar()
+})
 
 filtroTodos.onclick = () => { filtroEstado = 'todos'; filtrar() }
 filtroPendiente.onclick = () => { filtroEstado = 'pendiente'; filtrar() }
@@ -310,100 +346,9 @@ filtroAbonado.onclick = () => { filtroEstado = 'abonado'; filtrar() }
 // =============================
 // VER DETALLE
 // =============================
-window.verDetalle = async (id) => {
-
-  const { data } = await supabase
-    .from('productos_factura')
-    .select(`
-      *,
-      subcategorias (
-        nombre,
-        categorias ( nombre )
-      )
-    `)
-    .eq('factura_id', id)
-
-  const totalItems = data.length
-  const totalGeneral = data.reduce((acc, p) => acc + (p.cantidad * p.precio), 0)
-
-  let html = `
-    <div class="space-y-4">
-
-      <!-- HEADER BONITO -->
-      <div class="bg-gradient-to-r from-pink-50 to-green-50 p-4 rounded-xl">
-        <p class="text-xs text-gray-500">Detalle de factura</p>
-        <p class="text-xl font-bold text-gray-800">
-          ${totalItems} productos
-        </p>
-        <p class="text-sm text-gray-600 mt-1">
-          Total: <span class="font-bold text-gray-900">C$ ${totalGeneral.toFixed(2)}</span>
-        </p>
-      </div>
-  `
-
-  data.forEach(p => {
-
-    const subtotal = p.cantidad * p.precio
-
-    html += `
-      <div class="bg-white border rounded-xl p-4 shadow-sm hover:shadow-md transition space-y-2">
-
-        <!-- CATEGORIA -->
-        <div class="flex justify-between items-start">
-
-          <div>
-            <p class="text-xs text-gray-400">Categoría</p>
-            <p class="font-semibold text-gray-700">
-              ${p.subcategorias?.categorias?.nombre || '—'}
-            </p>
-          </div>
-
-          <span class="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded">
-            x${p.cantidad}
-          </span>
-
-        </div>
-
-        <!-- PRODUCTO -->
-        <div>
-          <p class="text-xs text-gray-400">Subcategoría</p>
-          <p class="font-bold text-gray-700">
-            ${p.subcategorias?.nombre || ''}
-          </p>
-        </div>
-
-        <!-- DESCRIPCION -->
-        <p class="text-sm text-gray-400">Descripción</p>
-          <p class="font-bold text-gray-700">  
-          ${p.descripcion || ''}
-        </p>
-
-        <!-- FOOTER -->
-        <div class="flex justify-between items-center pt-2 border-t">
-
-          <p class="text-sm text-gray-500">
-            C$ ${Number(p.precio).toFixed(2)} c/u
-          </p>
-
-          <p class="text-lg font-bold text-green-600">
-            C$ ${subtotal.toFixed(2)}
-          </p>
-
-        </div>
-
-      </div>
-    `
-  })
-
-  html += `</div>`
-
-  detalleContenido.innerHTML = html
-
-  modal.classList.remove('hidden')
-  modal.classList.add('flex')
-
-  lucide.createIcons()
-}
+window.verDetalle = id => abrirDetalleFactura(id).catch(error => {
+  alert(error.message || 'No se pudo abrir el detalle')
+})
 
 // =============================
 // PDF (MISMO DISEÑO)
@@ -442,9 +387,6 @@ window.descargarPDFHistorial = async (id) => {
 }
 
 // =============================
-cerrarDetalle.onclick = () => {
-  modal.classList.add('hidden')
-}
-
-// =============================
-cargarFacturas()
+cargarFacturas().catch(error => {
+  lista.textContent = error.message || 'No se pudieron cargar las facturas'
+})

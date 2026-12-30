@@ -3,6 +3,7 @@
 // =============================
 // Saltos de página: una factura puede seguir en la hoja siguiente,
 // pero nunca se parte una fila ni un bloque marcado con class="pdf-keep".
+import { metodoPagoTexto } from './pagos.js'
 
 const ROSA = '#E13C96'
 const ROSA_OSCURO = '#B02A75'
@@ -126,8 +127,9 @@ export function pdfAbonos(factura, abonosFactura) {
     <div class="pdf-keep" style="margin-top:6px;">
       <div style="font-size:9px; font-weight:bold; color:#666; text-transform:uppercase; letter-spacing:.3px; margin-bottom:1px;">Abonos</div>
       ${tabla(
-        [['No.', 'left'], ['Fecha', 'left'], ['Monto', 'right']],
-        lista.map((a, i) => [`${factura.numero}.${i + 1}`, fmtFecha(a.fecha), `C$ ${dinero(a.monto)}`]),
+        [['No.', 'left'], ['Fecha', 'left'], ['Pago', 'left'], ['Monto', 'right']],
+        lista.map((a, i) => [`${factura.numero}.${i + 1}`, fmtFecha(a.fecha),
+          a.metodo_pago ? metodoPagoTexto(a) : 'Sin dato', `C$ ${dinero(a.monto)}`]),
         thGris
       )}
       <div style="display:flex; justify-content:space-between; margin-top:2px; font-size:9.5px;">

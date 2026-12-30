@@ -60,6 +60,7 @@ button:focus-visible, a:focus-visible {
 .ui-select-option:hover, .ui-select-option:focus-visible { outline: none; background: #fdf0f7; color: #a42c70; }
 .ui-select-option[aria-selected="true"] { background: #fce7f3; color: #a42c70; font-weight: 600; }
 .ui-select-option:disabled { color: #9ca3af; cursor: not-allowed; }
+#modalNuevaSubcategoria:has(.ui-select-list:not([hidden])) > div { min-height: 31rem; }
 @media (min-width: 640px) {
   .ui-select-compact { width: 220px; flex: 0 0 auto; }
 }

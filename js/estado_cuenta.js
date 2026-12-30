@@ -1,5 +1,8 @@
 import { supabase } from './supabase.js'
 import { pdfHoja, pdfEncabezado, pdfCliente, pdfCajas, pdfTablaSimple, pdfGracias, htmlFacturaPDF, pdfBloqueFactura, descargarPDF } from './pdf.js'
+import { abrirDetalleFactura } from './factura_detalle.js'
+import { fechaLocal } from './finanzas_analytics.js'
+import { metodoPagoTexto, montarSelectorMetodoPago, planificarAbonoGeneral, registrarPago, validarMetodoPago } from './pagos.js'
 
 // =============================
 // ELEMENTOS
@@ -20,6 +23,10 @@ const inputAbono = document.getElementById('inputAbono')
 const inputFechaAbono = document.getElementById('inputFechaAbono')
 const cancelarAbono = document.getElementById('cancelarAbono')
 const confirmarAbono = document.getElementById('confirmarAbono')
+const botonAbonoGeneral = document.getElementById('abonarSaldoCliente')
+const distribucionAbono = document.getElementById('distribucionAbono')
+const metodoAbonoCuenta = montarSelectorMetodoPago(document.getElementById('metodoAbonoCuenta'))
+const metodoEditAbono = montarSelectorMetodoPago(document.getElementById('metodoEditAbono'))
 
 // MODAL SUCCESS
 const modalSuccess = document.getElementById('modalSuccess')
@@ -29,12 +36,15 @@ const cerrarSuccess = document.getElementById('cerrarSuccess')
 // =============================
 const params = new URLSearchParams(window.location.search)
 const clienteId = params.get('id')
+document.getElementById('crearFacturaCliente').href = `factura.html?cliente=${encodeURIComponent(clienteId || '')}&volver=cuenta`
 
 let facturas = []
 let abonos = []
 let facturaActual = null
 let pendienteActual = 0
 let ultimoAbono = null
+let ultimoPagoGeneral = null
+let modoAbonoGeneral = false
 let estadoFiltro = 'todos'
 
 function formatearFechaGuate(fecha) {
@@ -131,32 +141,40 @@ btnPagado.onclick = () => {
 let clienteActual = null
 
 async function cargarEstado() {
+  botonAbonoGeneral.disabled = true
 
-  const { data: cliente } = await supabase
+  const { data: cliente, error: errorCliente } = await supabase
     .from('clientes')
     .select('*')
     .eq('id', clienteId)
     .single()
+  if (errorCliente) throw errorCliente
 
   clienteActual = cliente
   nombreCliente.textContent = `Cliente: ${cliente.nombre}`
 
-  const { data: factData } = await supabase
-    .from('facturas')
-    .select('*')
-    .eq('cliente_id', clienteId)
-    .order('numero', { ascending: false })
+  facturas = []
+  for (let inicio = 0; ; inicio += 1000) {
+    const { data, error } = await supabase.from('facturas').select('*')
+      .eq('cliente_id', clienteId).order('numero', { ascending: false })
+      .range(inicio, inicio + 999)
+    if (error) throw error
+    facturas.push(...(data || []))
+    if (!data || data.length < 1000) break
+  }
 
-  facturas = factData || []
-
-  const { data: abonosData } = await supabase
-    .from('abonos')
-    .select('*')
-
-  abonos = abonosData || []
+  abonos = []
+  for (let inicio = 0; ; inicio += 1000) {
+    const { data, error } = await supabase.from('abonos').select('*')
+      .order('id', { ascending: true }).range(inicio, inicio + 999)
+    if (error) throw error
+    abonos.push(...(data || []))
+    if (!data || data.length < 1000) break
+  }
 
   calcularResumen()
   renderFacturas(facturas)
+  botonAbonoGeneral.disabled = planificarAbonoGeneral(facturas, abonos).pendienteTotal <= 0
 }
 
 // =============================
@@ -196,6 +214,12 @@ function calcularResumen() {
 function renderFacturas(listaData = facturas) {
 
   lista.innerHTML = ''
+  const tamanoGrupos = new Map()
+  abonos.forEach(abono => {
+    if (abono.pago_grupo_id) {
+      tamanoGrupos.set(abono.pago_grupo_id, (tamanoGrupos.get(abono.pago_grupo_id) || 0) + 1)
+    }
+  })
 
   listaData.forEach(f => {
 
@@ -243,7 +267,7 @@ function renderFacturas(listaData = facturas) {
       : ''
 
     lista.innerHTML += `
-      <div class="bg-white p-4 rounded-xl shadow space-y-3">
+      <div class="bg-white p-4 rounded-xl shadow space-y-3 cursor-pointer hover:shadow-md transition" data-factura-id="${f.id}" tabindex="0" role="group" aria-label="Factura número ${f.numero}; pulsa Enter para ver el detalle">
 
       <!-- HEADER -->
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -270,13 +294,13 @@ function renderFacturas(listaData = facturas) {
 
         <!-- BOTONES EDITAR / ELIMINAR FACTURA -->
         <div class="flex justify-end gap-2">
-          <button onclick="abrirModalEditar('${f.id}')"
+          <a href="factura.html?editar=${encodeURIComponent(f.id)}&cliente=${encodeURIComponent(clienteId)}&volver=cuenta"
             class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-600
                    hover:bg-primary/10 hover:text-primary border border-gray-200
                    transition-all duration-200 text-xs font-semibold">
             <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
             Editar
-          </button>
+          </a>
           <button onclick="abrirConfirmarBorrarDirecto('${f.id}')"
             class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 text-red-500
                    hover:bg-red-100 border border-red-200
@@ -394,6 +418,9 @@ function renderFacturas(listaData = facturas) {
 
         </div>
 
+        <p class="text-xs text-gray-500 mt-1">${metodoPagoTexto(a)}</p>
+        ${tamanoGrupos.get(a.pago_grupo_id) > 1 ? '<p class="text-xs text-green-700">Parte de un abono general</p>' : ''}
+
       </div>
 
       <span class="font-bold text-green-600 text-sm">
@@ -454,28 +481,73 @@ function renderFacturas(listaData = facturas) {
   lucide.createIcons()
 }
 
+lista.addEventListener('click', evento => {
+  const tarjeta = evento.target.closest('[data-factura-id]')
+  if (!tarjeta || evento.target.closest('button, a, summary, details, input, select')) return
+  abrirDetalleFactura(tarjeta.dataset.facturaId).catch(error => alert(error.message || 'No se pudo abrir el detalle'))
+})
+lista.addEventListener('keydown', evento => {
+  if (evento.target !== evento.target.closest('[data-factura-id]')) return
+  if (evento.key !== 'Enter' && evento.key !== ' ') return
+  evento.preventDefault()
+  abrirDetalleFactura(evento.target.dataset.facturaId).catch(error => alert(error.message || 'No se pudo abrir el detalle'))
+})
+
 // =============================
 // ABRIR MODAL
 // =============================
-window.abrirModalAbono = (facturaId, pendiente) => {
+function mostrarDistribucionAbono() {
+  distribucionAbono.classList.toggle('hidden', !modoAbonoGeneral)
+  if (!modoAbonoGeneral) return
+  const monto = Number(inputAbono.value) || 0
+  const plan = planificarAbonoGeneral(facturas, abonos, monto)
+  if (!monto) {
+    distribucionAbono.textContent = 'El abono se aplicará primero a la factura más antigua con saldo pendiente.'
+    return
+  }
+  if (monto > plan.pendienteTotal) {
+    distribucionAbono.textContent = `El abono no puede superar C$ ${plan.pendienteTotal.toFixed(2)}.`
+    return
+  }
+  distribucionAbono.replaceChildren()
+  const titulo = document.createElement('p')
+  titulo.className = 'font-semibold text-green-900 mb-1'
+  titulo.textContent = 'Así se distribuirá el abono:'
+  distribucionAbono.appendChild(titulo)
+  plan.aplicaciones.forEach(aplicacion => {
+    const linea = document.createElement('p')
+    linea.className = 'flex justify-between gap-3 text-gray-700'
+    linea.textContent = `Factura #${aplicacion.numero} · C$ ${aplicacion.monto.toFixed(2)}`
+    distribucionAbono.appendChild(linea)
+  })
+}
 
-  facturaActual = facturas.find(f => f.id === facturaId)
+function abrirFormularioAbono(factura = null, pendiente = 0) {
+  modoAbonoGeneral = !factura
+  facturaActual = factura
   pendienteActual = pendiente
-
-  modalPendiente.textContent = `C$  ${pendiente.toFixed(2)}`
-  modalRestante.textContent = `C$  ${pendiente.toFixed(2)}`
+  document.getElementById('tituloModalAbono').textContent = modoAbonoGeneral
+    ? 'Abonar saldo del cliente' : `Abonar factura #${factura.numero}`
+  modalPendiente.textContent = `C$ ${pendiente.toFixed(2)}`
+  modalRestante.textContent = `C$ ${pendiente.toFixed(2)}`
   inputAbono.value = ''
-
-  // Pre-llenar con la fecha de hoy (formato YYYY-MM-DD local)
-  const hoy = new Date()
-  const yyyy = hoy.getFullYear()
-  const mm = String(hoy.getMonth() + 1).padStart(2, '0')
-  const dd = String(hoy.getDate()).padStart(2, '0')
-  inputFechaAbono.value = `${yyyy}-${mm}-${dd}`
-
+  inputAbono.max = pendiente.toFixed(2)
+  inputFechaAbono.value = fechaLocal(new Date().toISOString())
+  metodoAbonoCuenta.establecer()
+  mostrarDistribucionAbono()
   modalAbono.classList.remove('hidden')
   modalAbono.classList.add('flex')
 }
+
+window.abrirModalAbono = (facturaId, pendiente) => {
+  const factura = facturas.find(f => String(f.id) === String(facturaId))
+  if (factura) abrirFormularioAbono(factura, pendiente)
+}
+
+botonAbonoGeneral.addEventListener('click', () => {
+  const pendiente = planificarAbonoGeneral(facturas, abonos).pendienteTotal
+  if (pendiente > 0) abrirFormularioAbono(null, pendiente)
+})
 
 // =============================
 // CALCULAR RESTANTE
@@ -484,6 +556,7 @@ inputAbono.addEventListener('input', () => {
   const val = Number(inputAbono.value) || 0
   const restante = pendienteActual - val
   modalRestante.textContent = `C$  ${Math.max(restante, 0).toFixed(2)}`
+  mostrarDistribucionAbono()
 })
 
 // =============================
@@ -491,6 +564,7 @@ inputAbono.addEventListener('input', () => {
 // =============================
 cancelarAbono.onclick = () => {
   modalAbono.classList.add('hidden')
+  modalAbono.classList.remove('flex')
 }
 
 // =============================
@@ -502,59 +576,63 @@ confirmarAbono.onclick = async () => {
   confirmarAbono.disabled = true
   try {
     await registrarAbono()
+  } catch (error) {
+    alert(error.message || 'No se pudo registrar el abono')
   } finally {
     confirmarAbono.disabled = false
   }
 }
 
 async function registrarAbono() {
-
   const monto = Number(inputAbono.value)
-
-  if (monto <= 0 || monto > pendienteActual) {
-    alert("Monto inválido")
-    return
+  if (!Number.isFinite(monto) || monto <= 0 || monto > pendienteActual ||
+      Math.abs(monto * 100 - Math.round(monto * 100)) > 1e-8) {
+    throw new Error(`El abono debe estar entre C$ 0.01 y C$ ${pendienteActual.toFixed(2)}`)
   }
-
-  // GUARDAR
-  // Usar la fecha elegida por el usuario (medianoche hora local → ISO)
-  const fechaSeleccionada = inputFechaAbono.value
-    ? new Date(`${inputFechaAbono.value}T12:00:00`).toISOString()
-    : new Date().toISOString()
-
-  const { data, error } = await supabase.from('abonos').insert([{
-    factura_id: facturaActual.id,
+  if (!inputFechaAbono.value) throw new Error('Selecciona la fecha del abono')
+  const metodoPago = metodoAbonoCuenta.obtener()
+  validarMetodoPago(metodoPago)
+  const pago = await registrarPago({
+    clienteId,
+    facturaId: modoAbonoGeneral ? null : facturaActual.id,
     monto,
-    fecha: fechaSeleccionada
-  }]).select().single()
-  if (error) return alert('Error al guardar el abono, revisa tu conexión')
-
-  ultimoAbono = data
-
-  // ACTUALIZAR ESTADO
-  const totalAbonado = abonos
-    .filter(a => a.factura_id === facturaActual.id)
-    .reduce((s, a) => s + Number(a.monto), 0) + monto
-
-  if (totalAbonado >= facturaActual.total) {
-    await supabase.from('facturas')
-      .update({ estado: 'pagado' })
-      .eq('id', facturaActual.id)
-  } else {
-    await supabase.from('facturas')
-      .update({ estado: 'abonado' })
-      .eq('id', facturaActual.id)
-  }
-
+    fecha: inputFechaAbono.value,
+    metodoPago
+  })
+  ultimoPagoGeneral = modoAbonoGeneral ? pago : null
+  ultimoAbono = modoAbonoGeneral ? null : pago.aplicaciones[0]
+  document.getElementById('mensajeExitoAbono').textContent = modoAbonoGeneral
+    ? `Se aplicó a ${pago.aplicaciones.length} factura(s). ¿Descargar comprobante?`
+    : '¿Deseas descargar el comprobante?'
   modalAbono.classList.add('hidden')
+  modalAbono.classList.remove('flex')
 
-  // MOSTRAR SUCCESS
   modalSuccess.classList.remove('hidden')
   modalSuccess.classList.add('flex')
-
-  cargarEstado()
+  cargarEstado().catch(error => {
+    console.error(error)
+    alert('Abono guardado. No se pudo actualizar la pantalla; recárgala para ver el saldo.')
+  })
 }
 
+
+async function generarAbonoGeneralPDF(pago) {
+  const aplicaciones = pago.aplicaciones || []
+  const fecha = aplicaciones[0]?.fecha || ''
+  const metodo = metodoPagoTexto(aplicaciones[0])
+  const html = pdfHoja(`
+    ${pdfEncabezado('Comprobante de Abono', [fmtFecha(fecha), 'Abono general'])}
+    ${pdfCliente(clienteActual)}
+    <div style="margin-bottom:6px;"><span style="color:#777;">Método de pago:</span> <b>${metodo}</b></div>
+    ${pdfTablaSimple(
+      [['Factura', 'left'], ['Abonado', 'right']],
+      aplicaciones.map(aplicacion => [`#${aplicacion.numero}`, `C$ ${Number(aplicacion.monto).toFixed(2)}`])
+    )}
+    <div style="margin-top:7px;">${pdfCajas([{ label: 'Total abonado', valor: pago.monto, color: 'green' }])}</div>
+    ${pdfGracias()}
+  `)
+  await descargarPDF(html, `abono_general_${String(pago.grupo_id).slice(0, 8)}.pdf`)
+}
 
 async function generarAbonoPDF({ factura, clienteNombre, ultimoAbono }) {
   if (!ultimoAbono || !factura) {
@@ -586,6 +664,7 @@ async function generarAbonoPDF({ factura, clienteNombre, ultimoAbono }) {
       ${pdfEncabezado('Comprobante de Abono', [`No. ${numeroAbono}`, fmtFecha(ultimoAbono.fecha)])}
       ${pdfCliente({ ...clienteActual, nombre: clienteNombre || clienteActual?.nombre })}
       <div style="margin-bottom:5px;"><span style="color:#777;">Factura:</span> <b>#${factura.numero}</b> &nbsp;·&nbsp; ${factura.tipo?.toUpperCase() || ''}</div>
+      <div style="margin-bottom:5px;"><span style="color:#777;">Método de pago:</span> <b>${metodoPagoTexto(ultimoAbono)}</b></div>
 
       ${pdfCajas([
         { label: 'Total factura', valor: factura.total },
@@ -602,6 +681,7 @@ async function generarAbonoPDF({ factura, clienteNombre, ultimoAbono }) {
 
   } catch (error) {
     console.error("Error generando PDF:", error);
+    throw error
   }
 }
 
@@ -609,23 +689,39 @@ async function generarAbonoPDF({ factura, clienteNombre, ultimoAbono }) {
 // PDF
 // =============================
 descargarAbonoPDF.onclick = async () => {
-  await generarAbonoPDF({
-    factura: facturaActual,
-    clienteNombre: nombreCliente.textContent.replace('Cliente: ', ''),
-    ultimoAbono
-  });
-
-  modalSuccess.classList.add('hidden');
+  try {
+    if (ultimoPagoGeneral) await generarAbonoGeneralPDF(ultimoPagoGeneral)
+    else await generarAbonoPDF({
+      factura: facturaActual,
+      clienteNombre: nombreCliente.textContent.replace('Cliente: ', ''),
+      ultimoAbono
+    })
+    modalSuccess.classList.add('hidden')
+  } catch (error) {
+    alert(error.message || 'No se pudo descargar el comprobante')
+  }
 };
 
 
 window.descargarAbonoIndividual = async (abono, factura, clienteNombre) => {
-
-  await generarAbonoPDF({
-    factura,
-    clienteNombre,
-    ultimoAbono: abono
-  })
+  if (abono.pago_grupo_id) {
+    const { data: grupo, error } = await supabase.from('abonos').select('*')
+      .eq('pago_grupo_id', abono.pago_grupo_id)
+    if (error) throw error
+    if ((grupo || []).length > 1) {
+      const aplicaciones = grupo.map(parte => ({
+        ...parte,
+        numero: facturas.find(f => String(f.id) === String(parte.factura_id))?.numero || '—'
+      }))
+      await generarAbonoGeneralPDF({
+        grupo_id: abono.pago_grupo_id,
+        monto: aplicaciones.reduce((suma, parte) => suma + Number(parte.monto), 0),
+        aplicaciones
+      })
+      return
+    }
+  }
+  await generarAbonoPDF({ factura, clienteNombre, ultimoAbono: abono })
 }
 
 
@@ -678,6 +774,8 @@ window.abrirModalAbonoDetalle = (a) => {
           <i data-lucide="calendar" class="w-4 h-4 text-primary"></i>
           ${a.fecha ? fmtFecha(a.fecha) : ''}
         </div>
+
+        <p class="text-sm text-gray-600">${metodoPagoTexto(a)}</p>
 
 
       </div>
@@ -794,323 +892,10 @@ document.addEventListener('DOMContentLoaded', () => {
 })
 
 
-// ============================================================
-// EDITAR FACTURA
-// ============================================================
+// La edición usa el mismo formulario de factura.html que la creación.
 let facturaEditando = null
-let categoriasEdit = []
-let subcategoriasEdit = []
-
-const modalEditarFactura    = document.getElementById('modalEditarFactura')
-const modalConfirmarBorrar  = document.getElementById('modalConfirmarBorrar')
-const editFechaFactura      = document.getElementById('editFechaFactura')
-const editTipoFactura       = document.getElementById('editTipoFactura')
-const editSaldoAnterior     = document.getElementById('editSaldoAnterior')
-const editProductosLista    = document.getElementById('editProductosLista')
-const editSubtotalEl        = document.getElementById('editSubtotal')
-const editSaldoDisplayEl    = document.getElementById('editSaldoDisplay')
-const editTotalEl           = document.getElementById('editTotal')
-const editFacturaTitulo     = document.getElementById('editFacturaTitulo')
-const textoBorradoAdv       = document.getElementById('textoBorradoAdvertencia')
-
-// Cargar cats/subcats una sola vez
-async function cargarCatalogoEdicion() {
-  if (categoriasEdit.length) return
-  const { data: cats }  = await supabase.from('categorias').select('*')
-  const { data: subs }  = await supabase.from('subcategorias').select('*')
-  categoriasEdit    = cats || []
-  subcategoriasEdit = subs || []
-}
-
-// Abre el modal pre-cargado con los datos de la factura
-window.abrirModalEditar = async (facturaId) => {
-  await cargarCatalogoEdicion()
-
-  facturaEditando = facturas.find(f => f.id === facturaId)
-  if (!facturaEditando) return
-
-  editFacturaTitulo.textContent = `Factura #${facturaEditando.numero}`
-
-  // Fecha
-  if (facturaEditando.fecha) {
-    const d = new Date(facturaEditando.fecha)
-    const yyyy = d.getFullYear()
-    const mm   = String(d.getMonth() + 1).padStart(2, '0')
-    const dd   = String(d.getDate()).padStart(2, '0')
-    editFechaFactura.value = `${yyyy}-${mm}-${dd}`
-  }
-
-  // Tipo
-  editTipoFactura.value = facturaEditando.tipo || 'credito'
-  editTipoFactura.dispatchEvent(new Event('ui-select:sync'))
-
-  // Saldo anterior
-  editSaldoAnterior.value = facturaEditando.saldo_anterior || 0
-
-  // Cargar productos de BD
-  const { data: prods } = await supabase
-    .from('productos_factura')
-    .select('*')
-    .eq('factura_id', facturaId)
-
-  editProductosLista.innerHTML = ''
-  ;(prods || []).forEach(p => editAgregarFilaProducto(p))
-
-  editRecalcularTotal()
-
-  // Mostrar modal
-  modalEditarFactura.classList.remove('hidden')
-  modalEditarFactura.classList.add('flex')
-  lucide.createIcons()
-}
-
-// Cierra el modal
-window.cerrarModalEditar = () => {
-  modalEditarFactura.classList.add('hidden')
-  modalEditarFactura.classList.remove('flex')
-}
-
-// Agrega una fila de producto al modal (nueva o con datos existentes)
-window.editAgregarProducto = () => editAgregarFilaProducto(null)
-
-function editAgregarFilaProducto(prod = null) {
-
-  const fila = document.createElement('div')
-  fila.className = 'bg-gray-50 border rounded-xl p-3 space-y-2 relative'
-
-  // Guardar el id del producto si existe (para actualizar en BD)
-  fila.dataset.prodId = prod?.id || ''
-
-  fila.innerHTML = `
-    <div class="grid grid-cols-2 gap-2">
-
-      <!-- PRODUCTO (subcategoría) -->
-      <div class="col-span-2 relative">
-        <label class="text-xs text-gray-500">Producto</label>
-        <div class="relative">
-          <button type="button" class="editProdBtn w-full flex justify-between items-center p-2 border rounded-lg bg-white text-sm text-gray-700 mt-1">
-            <span class="editProdSpan">${prod?.descripcion || 'Seleccionar...'}</span>
-            <i data-lucide="chevron-down" class="w-4 h-4 text-gray-400 flex-shrink-0"></i>
-          </button>
-          <div class="editProdList hidden absolute z-[200] mt-1 w-full bg-white border rounded-xl shadow-lg max-h-48 overflow-auto">
-            <div class="p-2 border-b sticky top-0 bg-white rounded-t-xl">
-              <input type="text" class="editBuscarSub w-full p-2 border rounded-xl text-xs" placeholder="Buscar...">
-            </div>
-            <div class="editSubItems">
-              ${buildSubcatOptions()}
-            </div>
-          </div>
-          <input type="hidden" class="editSubcatId" value="${prod?.subcategoria_id || ''}">
-        </div>
-      </div>
-
-      <!-- DESCRIPCIÓN -->
-      <div class="col-span-2">
-        <label class="text-xs text-gray-500">Descripción</label>
-        <input type="text" class="editDesc w-full p-2 border rounded-lg text-sm mt-1"
-          value="${prod?.descripcion || ''}" placeholder="Descripción">
-      </div>
-
-      <!-- CANTIDAD -->
-      <div>
-        <label class="text-xs text-gray-500">Cantidad</label>
-        <input type="number" class="editCant w-full p-2 border rounded-lg text-sm mt-1"
-          value="${prod?.cantidad || 1}" min="0">
-      </div>
-
-      <!-- PRECIO -->
-      <div>
-        <label class="text-xs text-gray-500">Precio (C$)</label>
-        <input type="number" class="editPrecio w-full p-2 border rounded-lg text-sm mt-1"
-          value="${prod?.precio || 0}" min="0" step="0.01">
-      </div>
-
-    </div>
-
-    <!-- SUBTOTAL + ELIMINAR -->
-    <div class="flex justify-between items-center pt-1">
-      <span class="text-xs text-gray-500">Subtotal: C$ <span class="editSubtotalFila font-semibold">
-        ${prod ? (prod.cantidad * prod.precio).toFixed(2) : '0.00'}
-      </span></span>
-      <button type="button" class="editEliminarFila text-red-500 hover:text-red-700 text-xs flex items-center gap-1">
-        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Eliminar
-      </button>
-    </div>
-  `
-
-  editProductosLista.appendChild(fila)
-
-  // Dropdown subcategorías
-  const btn    = fila.querySelector('.editProdBtn')
-  const list   = fila.querySelector('.editProdList')
-  const span   = fila.querySelector('.editProdSpan')
-  const hidden = fila.querySelector('.editSubcatId')
-  const buscar = fila.querySelector('.editBuscarSub')
-
-  btn.onclick = (e) => { e.stopPropagation(); list.classList.toggle('hidden') }
-
-  document.addEventListener('click', (e) => {
-    if (!fila.contains(e.target)) list.classList.add('hidden')
-  }, { once: false })
-
-  fila.querySelectorAll('.editSubItem').forEach(item => {
-    item.onclick = () => {
-      hidden.value     = item.dataset.id
-      span.textContent = item.dataset.name
-      list.classList.add('hidden')
-      // Pre-llenar descripción con nombre del producto si está vacía
-      const descInput = fila.querySelector('.editDesc')
-      if (!descInput.value) descInput.value = item.dataset.name
-      editRecalcularTotal()
-    }
-  })
-
-  buscar.addEventListener('click', e => e.stopPropagation())
-  buscar.addEventListener('input', () => {
-    const val = buscar.value.toLowerCase()
-    fila.querySelectorAll('.editSubItem').forEach(item => {
-      item.style.display = item.dataset.name.toLowerCase().includes(val) ? 'block' : 'none'
-    })
-  })
-
-  // Cálculo en tiempo real
-  const cant   = fila.querySelector('.editCant')
-  const precio = fila.querySelector('.editPrecio')
-  const subEl  = fila.querySelector('.editSubtotalFila')
-
-  const recalcFila = () => {
-    subEl.textContent = (Number(cant.value) * Number(precio.value)).toFixed(2)
-    editRecalcularTotal()
-  }
-
-  cant.oninput   = recalcFila
-  precio.oninput = recalcFila
-
-  // Eliminar fila
-  fila.querySelector('.editEliminarFila').onclick = () => {
-    fila.remove()
-    editRecalcularTotal()
-  }
-
-  lucide.createIcons()
-}
-
-// Genera las opciones de subcategorías agrupadas por categoría
-function buildSubcatOptions() {
-  return categoriasEdit.map(cat => {
-    const subs = subcategoriasEdit.filter(s => s.categoria_id === cat.id)
-    if (!subs.length) return ''
-    return `
-      <div class="text-xs font-bold text-gray-400 px-2 pt-2">${cat.nombre}</div>
-      ${subs.map(s => `
-        <div class="editSubItem mx-1 p-2 rounded-lg hover:bg-primary/10 cursor-pointer text-sm"
-          data-id="${s.id}" data-name="${s.nombre}">
-          ${s.nombre}
-        </div>
-      `).join('')}
-    `
-  }).join('')
-}
-
-// Recalcula totales del modal de edición
-function editRecalcularTotal() {
-  let subtotal = 0
-  editProductosLista.querySelectorAll('.editSubtotalFila').forEach(el => {
-    subtotal += Number(el.textContent) || 0
-  })
-  const saldo = Number(editSaldoAnterior.value) || 0
-  const total = subtotal + saldo
-
-  editSubtotalEl.textContent    = subtotal.toFixed(2)
-  editSaldoDisplayEl.textContent = saldo.toFixed(2)
-  editTotalEl.textContent        = total.toFixed(2)
-}
-
-editSaldoAnterior.addEventListener('input', editRecalcularTotal)
-
-// GUARDAR CAMBIOS
-let guardandoEdicion = false
-window.guardarEdicionFactura = async () => {
-  if (!facturaEditando || guardandoEdicion) return
-  // doble toque borraba e insertaba productos dos veces → productos duplicados
-  guardandoEdicion = true
-  try {
-    await guardarEdicionFacturaInterno()
-  } finally {
-    guardandoEdicion = false
-  }
-}
-
-async function guardarEdicionFacturaInterno() {
-
-  const fecha = editFechaFactura.value
-    ? new Date(`${editFechaFactura.value}T12:00:00`).toISOString()
-    : facturaEditando.fecha
-
-  const tipo        = editTipoFactura.value
-  const saldoAnterior = Number(editSaldoAnterior.value) || 0
-
-  // Calcular subtotal y total
-  let subtotal = 0
-  editProductosLista.querySelectorAll('.editSubtotalFila').forEach(el => {
-    subtotal += Number(el.textContent) || 0
-  })
-  const nuevoTotal = subtotal + saldoAnterior
-
-  // Determinar estado según tipo y abonos
-  const abonosDeEstaFactura = abonos.filter(a => a.factura_id === facturaEditando.id)
-  const totalAbonado = abonosDeEstaFactura.reduce((s, a) => s + Number(a.monto), 0)
-  let nuevoEstado
-  if (tipo === 'contado') {
-    nuevoEstado = 'pagado'
-  } else if (totalAbonado >= nuevoTotal) {
-    nuevoEstado = 'pagado'
-  } else if (totalAbonado > 0) {
-    nuevoEstado = 'abonado'
-  } else {
-    nuevoEstado = 'pendiente'
-  }
-
-  // 1. Actualizar factura
-  await supabase.from('facturas').update({
-    fecha,
-    tipo,
-    estado: nuevoEstado,
-    total: nuevoTotal,
-    saldo_anterior: saldoAnterior
-  }).eq('id', facturaEditando.id)
-
-  // 2. Reemplazar productos: eliminar los viejos e insertar los nuevos
-  await supabase.from('productos_factura').delete().eq('factura_id', facturaEditando.id)
-
-  const filas = editProductosLista.querySelectorAll('[data-prod-id]')
-  const nuevosProductos = []
-
-  filas.forEach(fila => {
-    const subcatId = fila.querySelector('.editSubcatId').value
-    const desc     = fila.querySelector('.editDesc').value
-    const cant     = Number(fila.querySelector('.editCant').value)
-    const precio   = Number(fila.querySelector('.editPrecio').value)
-
-    if (desc || subcatId) {
-      nuevosProductos.push({
-        factura_id:      facturaEditando.id,
-        subcategoria_id: subcatId || null,
-        descripcion:     desc,
-        cantidad:        cant,
-        precio
-      })
-    }
-  })
-
-  if (nuevosProductos.length) {
-    await supabase.from('productos_factura').insert(nuevosProductos)
-  }
-
-  cerrarModalEditar()
-  await cargarEstado()
-}
-
+const modalConfirmarBorrar = document.getElementById('modalConfirmarBorrar')
+const textoBorradoAdv = document.getElementById('textoBorradoAdvertencia')
 
 // ============================================================
 // ELIMINAR FACTURA
@@ -1149,14 +934,12 @@ window.confirmarEliminarFactura = async () => {
   await supabase.from('facturas').delete().eq('id', facturaEditando.id)
 
   cerrarConfirmarBorrar()
-  cerrarModalEditar()
   facturaEditando = null
   await cargarEstado()
 }
 
 // Eliminar factura DIRECTAMENTE desde la tarjeta (sin abrir el modal de edición)
 window.abrirConfirmarBorrarDirecto = async (facturaId) => {
-  await cargarCatalogoEdicion()
   facturaEditando = facturas.find(f => f.id === facturaId)
   if (!facturaEditando) return
   abrirConfirmarBorrar()
@@ -1180,14 +963,9 @@ window.abrirModalEditarAbono = (abono, factura) => {
   facturaDelAbono = factura
 
   editAbonoMontoEl.value = Number(abono.monto).toFixed(2)
-
-  if (abono.fecha) {
-    const d    = new Date(abono.fecha)
-    const yyyy = d.getFullYear()
-    const mm   = String(d.getMonth() + 1).padStart(2, '0')
-    const dd   = String(d.getDate()).padStart(2, '0')
-    editAbonoFechaEl.value = `${yyyy}-${mm}-${dd}`
-  }
+  // La columna fecha es DATE: usar el mismo YYYY-MM-DD que se muestra.
+  editAbonoFechaEl.value = fechaLocal(abono.fecha)
+  metodoEditAbono.establecer(abono.metodo_pago, abono.banco_transferencia)
 
   modalEditarAbono.classList.remove('hidden')
   modalEditarAbono.classList.add('flex')
@@ -1202,16 +980,27 @@ window.guardarEdicionAbono = async () => {
   if (!abonoEditando) return
 
   const nuevoMonto = Number(editAbonoMontoEl.value)
-  if (nuevoMonto <= 0) { alert('Monto inválido'); return }
+  if (!Number.isFinite(nuevoMonto) || nuevoMonto <= 0) { alert('Monto inválido'); return }
+  const metodoPago = metodoEditAbono.obtener()
+  try {
+    if (metodoPago.metodo_pago) validarMetodoPago(metodoPago)
+    else if (metodoPago.banco_transferencia) throw new Error('Selecciona el método de pago')
+  } catch (error) {
+    alert(error.message)
+    return
+  }
 
   const nuevaFecha = editAbonoFechaEl.value
     ? new Date(`${editAbonoFechaEl.value}T12:00:00`).toISOString()
     : abonoEditando.fecha
 
   // Actualizar abono
-  await supabase.from('abonos')
-    .update({ monto: nuevoMonto, fecha: nuevaFecha })
+  const { error } = await supabase.from('abonos')
+    .update({ monto: nuevoMonto, fecha: nuevaFecha,
+      metodo_pago: metodoPago.metodo_pago,
+      banco_transferencia: metodoPago.metodo_pago === 'transferencia' ? metodoPago.banco_transferencia : null })
     .eq('id', abonoEditando.id)
+  if (error) return alert(error.message || 'No se pudo editar el abono')
 
   // Recalcular estado de la factura
   await recalcularEstadoFactura(facturaDelAbono.id)

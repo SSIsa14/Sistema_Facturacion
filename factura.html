@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nueva Factura</title>
+  <title>Factura</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
 
@@ -35,7 +35,10 @@
 
   <div id="facturaPDF">
 
-    <h2 class="text-2xl font-bold mb-6">Nueva Factura</h2>
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <h2 id="tituloFormularioFactura" class="text-2xl font-bold">Nueva Factura</h2>
+      <a id="volverEstadoCuenta" href="index.html" class="hidden text-sm font-semibold text-primary hover:underline">← Volver al estado de cuenta</a>
+    </div>
 
     <!-- ================= CLIENTE ================= -->
     <div class="mb-4 relative">
@@ -159,6 +162,7 @@
       <input id="abonoInicial" type="number" min="0" step="0.01" value="0"
         class="w-full p-3 border rounded-lg" placeholder="0.00">
       <p class="text-sm text-gray-600 mt-2">Restante: C$ <span id="restanteInicial">0.00</span></p>
+      <div id="metodoAbonoInicial" class="hidden mt-4"></div>
     </div>
 
   </div>
@@ -178,7 +182,7 @@
 
     <i data-lucide="check-circle" class="text-green-500 w-10 h-10 mx-auto mb-2"></i>
 
-    <h3 class="text-lg font-semibold mb-2">Factura guardada</h3>
+    <h3 id="tituloFacturaGuardada" class="text-lg font-semibold mb-2">Factura guardada</h3>
 
     <p class="text-sm text-gray-500 mb-4">¿Descargar PDF?</p>
 
@@ -197,8 +201,8 @@
   </div>
 </div>
 
-<div id="modalNuevaSubcategoria" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
-  <div class="bg-white p-6 rounded-xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-xl">
+<div id="modalNuevaSubcategoria" class="fixed inset-0 bg-black/40 hidden items-start sm:items-center justify-center z-50 p-4 overflow-y-auto">
+  <div class="bg-white p-5 sm:p-6 rounded-2xl w-full max-w-lg shadow-xl">
     <h3 class="text-lg font-semibold mb-4">Nueva subcategoría</h3>
     <form id="formNuevaSubcategoria" class="space-y-4">
       <div>

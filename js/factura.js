@@ -2,6 +2,12 @@ import { supabase } from './supabase.js'
 import { htmlFacturaPDF, descargarPDF } from './pdf.js'
 import { cargarModalCliente, abrirModalCliente } from './modalCliente.js'
 import { crearCategoria, crearSubcategoria } from './catalogo.js'
+import { fechaLocal } from './finanzas_analytics.js'
+import { montarSelectorMetodoPago, validarMetodoPago } from './pagos.js'
+
+const parametrosFactura = new URLSearchParams(window.location.search)
+const facturaEditarId = parametrosFactura.get('editar')
+const clienteInicialId = parametrosFactura.get('cliente')
 
 function fmtFecha(fecha) {
   if (!fecha) return ''
@@ -42,6 +48,8 @@ const cardsProductosContainer = document.getElementById('cardsProductosContainer
 const seccionAbonoInicial = document.getElementById('seccionAbonoInicial')
 const abonoInicial = document.getElementById('abonoInicial')
 const restanteInicial = document.getElementById('restanteInicial')
+const camposMetodoAbonoInicial = document.getElementById('metodoAbonoInicial')
+const metodoAbonoInicial = montarSelectorMetodoPago(camposMetodoAbonoInicial)
 const modalNuevaSubcategoria = document.getElementById('modalNuevaSubcategoria')
 const formNuevaSubcategoria = document.getElementById('formNuevaSubcategoria')
 const nombreNuevaSubcategoria = document.getElementById('nombreNuevaSubcategoria')
@@ -62,6 +70,9 @@ let subcategorias = []
 let descripciones = []
 let total = 0
 let facturaGuardada = null
+let facturaEditando = null
+let detallesOriginales = []
+let abonosExistentes = []
 let calendario
 let seleccionarSubcategoriaNueva = null
 let modoProductosMobile = null
@@ -107,8 +118,9 @@ document.addEventListener('click', (e) => {
   }
 })
 
-async function cargarClientes() {
-  const { data } = await supabase.from('clientes').select('*').order('nombre')
+async function cargarClientes(seleccionarId = '') {
+  const { data, error } = await supabase.from('clientes').select('*').order('nombre')
+  if (error) throw error
 
   clienteList.innerHTML = `
     <div class="p-2 border-b sticky top-0 bg-white rounded-t-xl z-10">
@@ -125,7 +137,8 @@ async function cargarClientes() {
   // ==============================
   // CLIENTES
   // ==============================
-  data.forEach(c => {
+  const clientes = data || []
+  clientes.forEach(c => {
     const div = document.createElement('div')
     div.className = "cliente-item mx-1 my-0.5 p-3 rounded-xl hover:bg-pink-50 cursor-pointer transition"
     div.textContent = c.nombre
@@ -179,6 +192,13 @@ async function cargarClientes() {
       item.style.display = coincide ? 'block' : 'none'
     })
   })
+
+  const seleccionado = clientes.find(c => String(c.id) === String(seleccionarId))
+  if (seleccionado) {
+    clienteSelect.value = seleccionado.id
+    clienteText.textContent = seleccionado.nombre
+    clienteText.classList.remove('text-gray-500')
+  }
 
   lucide.createIcons()
 }
@@ -268,6 +288,7 @@ function llenarCategorias(selectedId = '') {
     categoriaNuevaSubcategoria.add(new Option(c.nombre, c.id))
   })
   categoriaNuevaSubcategoria.value = selectedId
+  categoriaNuevaSubcategoria.dispatchEvent(new Event('ui-select:sync'))
 }
 
 async function abrirModalNuevaSubcategoria(seleccionar, nombreInicial = '') {
@@ -280,13 +301,16 @@ async function abrirModalNuevaSubcategoria(seleccionar, nombreInicial = '') {
   llenarCategorias()
   modalNuevaSubcategoria.classList.remove('hidden')
   modalNuevaSubcategoria.classList.add('flex')
+  document.body.style.overflow = 'hidden'
   nombreNuevaSubcategoria.focus()
 }
 
-document.getElementById('cancelarNuevaSubcategoria').onclick = () => {
+function cerrarModalNuevaSubcategoria() {
   modalNuevaSubcategoria.classList.add('hidden')
   modalNuevaSubcategoria.classList.remove('flex')
+  document.body.style.overflow = ''
 }
+document.getElementById('cancelarNuevaSubcategoria').onclick = cerrarModalNuevaSubcategoria
 
 document.getElementById('mostrarNuevaCategoria').onclick = () => {
   panelNuevaCategoria.classList.remove('hidden')
@@ -324,8 +348,7 @@ formNuevaSubcategoria.addEventListener('submit', async e => {
       list.innerHTML = getProductoDropdown()
     })
     seleccionarSubcategoriaNueva?.(subcategoria)
-    modalNuevaSubcategoria.classList.add('hidden')
-    modalNuevaSubcategoria.classList.remove('flex')
+    cerrarModalNuevaSubcategoria()
   } catch (error) {
     mostrarErrorSubcategoria(error.message || 'No se pudo crear la subcategoría')
   } finally {
@@ -648,6 +671,15 @@ function setupProductoLogic(container, datos = {}) {
 
   cant.oninput = calc
   precio.oninput = calc
+  precio.addEventListener('focus', () => {
+    if (precio.value && Number(precio.value) === 0) precio.value = ''
+  })
+  precio.addEventListener('blur', () => {
+    if (precio.value === '') {
+      precio.value = '0'
+      calc()
+    }
+  })
 
   if (datos.subcategoriaId) {
     const subcategoria = subcategorias.find(s => String(s.id) === String(datos.subcategoriaId))
@@ -692,10 +724,11 @@ function calcularTotal() {
 function actualizarRestanteInicial() {
   abonoInicial.max = Math.max(total, 0).toFixed(2)
   restanteInicial.textContent = Math.max(total - (Number(abonoInicial.value) || 0), 0).toFixed(2)
+  camposMetodoAbonoInicial.classList.toggle('hidden', Boolean(facturaEditando) || Number(abonoInicial.value) <= 0)
 }
 
 function actualizarTipoFactura(tipo) {
-  seccionAbonoInicial.classList.toggle('hidden', tipo !== 'credito')
+  seccionAbonoInicial.classList.toggle('hidden', tipo !== 'credito' || Boolean(facturaEditando))
   if (tipo !== 'credito') abonoInicial.value = '0'
   actualizarRestanteInicial()
 }
@@ -707,40 +740,70 @@ abonoInicial.addEventListener('input', actualizarRestanteInicial)
 // GUARDAR
 // =============================
 guardarBtn.onclick = async () => {
-
-  if (!clienteSelect.value) return alert("Selecciona cliente")
-  if (!tipoInput.value) return alert('Selecciona el tipo de factura')
-  calcularTotal()
-  const montoAbono = tipoInput.value === 'credito' ? Number(abonoInicial.value || 0) : 0
-  if (!Number.isFinite(montoAbono) || montoAbono < 0 || montoAbono > total ||
-      Math.abs(montoAbono * 100 - Math.round(montoAbono * 100)) > 1e-8) {
-    return alert('El abono debe estar entre C$ 0.00 y el total de la factura')
-  }
-
-  // evita doble toque en el teléfono (creaba la factura dos veces)
   if (guardarBtn.disabled) return
-  guardarBtn.disabled = true
-  guardarBtn.textContent = 'Guardando...'
-
   try {
-    await guardarFactura(montoAbono)
+    if (!clienteSelect.value) throw new Error('Selecciona un cliente')
+    if (!tipoInput.value) throw new Error('Selecciona el tipo de factura')
+    if (!calendario.selectedDates[0]) throw new Error('Selecciona una fecha válida')
+    const saldoAnterior = Number(saldoAnteriorInput.value || 0)
+    if (!Number.isFinite(saldoAnterior) || saldoAnterior < 0) throw new Error('El saldo no registrado debe ser mayor o igual a cero')
+    const detalles = obtenerDetallesFormulario()
+    calcularTotal()
+    const montoAbono = facturaEditando ? 0 : tipoInput.value === 'credito' ? Number(abonoInicial.value || 0) : 0
+    if (!Number.isFinite(montoAbono) || montoAbono < 0 || montoAbono > total ||
+        Math.abs(montoAbono * 100 - Math.round(montoAbono * 100)) > 1e-8) {
+      throw new Error('El abono debe estar entre C$ 0.00 y el total de la factura')
+    }
+    const metodoPago = montoAbono > 0 ? metodoAbonoInicial.obtener() : null
+    if (metodoPago) validarMetodoPago(metodoPago)
+
+    guardarBtn.disabled = true
+    guardarBtn.textContent = 'Guardando...'
+    if (facturaEditando) await actualizarFactura(detalles)
+    else await guardarFactura(detalles, montoAbono, metodoPago)
   } catch (err) {
     console.error(err)
-    alert('Error al guardar la factura, revisa tu conexión')
+    alert(err.message || 'Error al guardar la factura, revisa tu conexión')
     guardarBtn.disabled = false
-    guardarBtn.textContent = 'Guardar'
+    guardarBtn.textContent = facturaEditando ? 'Guardar cambios' : 'Guardar'
   }
 }
 
-async function guardarFactura(montoAbono) {
+function obtenerDetallesFormulario() {
+  const filas = [
+    ...document.querySelectorAll('#productosTable tr'),
+    ...document.querySelectorAll('#cardsProductosContainer > div')
+  ]
+  if (!filas.length) throw new Error('Agrega al menos un producto')
+  const detalles = filas.map(fila => ({
+      subcategoria_id: fila.querySelector('.subcategoria')?.value || null,
+      descripcion: fila.querySelector('.descripcion')?.value.trim() || '',
+      cantidad: Number(fila.querySelector('.cantidad')?.value),
+      precio: Number(fila.querySelector('.precio')?.value)
+  })).filter(detalle => detalle.subcategoria_id || detalle.descripcion || detalle.precio > 0)
+  if (!detalles.length) throw new Error('Agrega al menos un producto')
+  return detalles.map((detalle, indice) => {
+    if (!detalle.subcategoria_id && !detalle.descripcion) throw new Error(`Selecciona o describe el producto ${indice + 1}`)
+    if (!Number.isFinite(detalle.cantidad) || detalle.cantidad <= 0) throw new Error(`La cantidad del producto ${indice + 1} debe ser mayor que cero`)
+    if (!Number.isFinite(detalle.precio) || detalle.precio < 0) throw new Error(`El precio del producto ${indice + 1} no puede ser negativo`)
+    return detalle
+  })
+}
+
+function mostrarFacturaGuardada(factura) {
+  facturaGuardada = factura
+  modalSuccess.classList.remove('hidden')
+  modalSuccess.classList.add('flex')
+  lucide.createIcons()
+}
+
+async function guardarFactura(detalles, montoAbono, metodoPago) {
   const tipo = tipoInput.value
   const estado = tipo === 'contado' || (montoAbono > 0 && montoAbono >= total)
     ? 'pagado' : montoAbono > 0 ? 'abonado' : 'pendiente'
 
   const saldoAnterior = Number(saldoAnteriorInput.value) || 0
-
-
-  const fechaSeleccionada = calendario.selectedDates[0] || new Date()
+  const fechaSeleccionada = calendario.selectedDates[0]
 
   const { data: factura, error } = await supabase
     .from('facturas')
@@ -756,36 +819,8 @@ async function guardarFactura(montoAbono) {
     .single()
   if (error) throw error
 
-  const detalles = []
-
-
-  // =============================
-  // DESKTOP (TABLA)
-  // =============================
-  document.querySelectorAll('#productosTable tr').forEach(row => {
-    detalles.push({
-      factura_id: factura.id,
-      subcategoria_id: row.querySelector('.subcategoria')?.value,
-      descripcion: row.querySelector('.descripcion')?.value,
-      cantidad: row.querySelector('.cantidad')?.value,
-      precio: row.querySelector('.precio')?.value
-    })
-  })
-
-  // =============================
-  // MOBILE (CARDS)
-  // =============================
-  document.querySelectorAll('#cardsProductosContainer > div').forEach(card => {
-    detalles.push({
-      factura_id: factura.id,
-      subcategoria_id: card.querySelector('.subcategoria')?.value,
-      descripcion: card.querySelector('.descripcion')?.value,
-      cantidad: card.querySelector('.cantidad')?.value,
-      precio: card.querySelector('.precio')?.value
-    })
-  })
-
-  const { error: errorDetalles } = await supabase.from('productos_factura').insert(detalles)
+  const { error: errorDetalles } = await supabase.from('productos_factura')
+    .insert(detalles.map(detalle => ({ ...detalle, factura_id: factura.id })))
   if (errorDetalles) {
     // sin esto quedaba una factura sin productos; se borra para que reintentar no la duplique
     await supabase.from('facturas').delete().eq('id', factura.id)
@@ -796,7 +831,9 @@ async function guardarFactura(montoAbono) {
     const { error: errorAbono } = await supabase.from('abonos').insert([{
       factura_id: factura.id,
       monto: montoAbono,
-      fecha: fechaSeleccionada.toISOString()
+      fecha: fechaSeleccionada.toISOString(),
+      metodo_pago: metodoPago.metodo_pago,
+      banco_transferencia: metodoPago.metodo_pago === 'transferencia' ? metodoPago.banco_transferencia : null
     }])
     if (errorAbono) {
       await supabase.from('productos_factura').delete().eq('factura_id', factura.id)
@@ -805,12 +842,68 @@ async function guardarFactura(montoAbono) {
     }
   }
 
-  facturaGuardada = factura
+  mostrarFacturaGuardada(factura)
+}
 
-  modalSuccess.classList.remove('hidden')
-  modalSuccess.classList.add('flex')
+async function actualizarFactura(detalles) {
+  const factura = facturaEditando
+  const { data: abonosActuales, error: errorAbonos } = await supabase.from('abonos')
+    .select('monto').eq('factura_id', factura.id)
+  if (errorAbonos) throw errorAbonos
+  abonosExistentes = abonosActuales || []
+  const abonado = abonosExistentes.reduce((suma, abono) => suma + Number(abono.monto), 0)
+  if (tipoInput.value === 'contado' && abonosExistentes.length) {
+    throw new Error('Esta factura tiene abonos. Elimínalos antes de cambiarla a contado.')
+  }
+  if (total + 0.001 < abonado) {
+    throw new Error('El total no puede ser menor que los abonos ya registrados.')
+  }
+  const mismoTipoYTotal = factura.tipo === tipoInput.value && Math.abs(Number(factura.total) - total) < 0.005
+  const estado = tipoInput.value === 'contado' || (abonado > 0 && abonado >= total)
+    ? 'pagado' : abonado > 0 ? 'abonado' : mismoTipoYTotal ? factura.estado : 'pendiente'
+  const cambios = {
+    cliente_id: clienteSelect.value,
+    tipo: tipoInput.value,
+    fecha: calendario.selectedDates[0].toISOString(),
+    estado,
+    total,
+    saldo_anterior: Number(saldoAnteriorInput.value) || 0
+  }
 
-  lucide.createIcons()
+  // Se conservan los productos anteriores hasta que los nuevos se hayan guardado.
+  const { data: nuevos, error: errorInsertar } = await supabase.from('productos_factura')
+    .insert(detalles.map(detalle => ({ ...detalle, factura_id: factura.id }))).select('id')
+  if (errorInsertar) throw errorInsertar
+  const idsNuevos = (nuevos || []).map(producto => producto.id)
+  let cabeceraActualizada = false
+  let facturaActualizada = null
+  try {
+    const { data: actualizada, error: errorActualizar } = await supabase.from('facturas')
+      .update(cambios).eq('id', factura.id).select().single()
+    if (errorActualizar) throw errorActualizar
+    cabeceraActualizada = true
+    facturaActualizada = actualizada
+    if (detallesOriginales.length) {
+      const { error: errorEliminar } = await supabase.from('productos_factura')
+        .delete().in('id', detallesOriginales.map(producto => producto.id))
+      if (errorEliminar) throw errorEliminar
+    }
+  } catch (error) {
+    const restauraciones = []
+    if (cabeceraActualizada) {
+      restauraciones.push(supabase.from('facturas').update({
+        cliente_id: factura.cliente_id, tipo: factura.tipo, fecha: factura.fecha,
+        estado: factura.estado, total: factura.total, saldo_anterior: factura.saldo_anterior
+      }).eq('id', factura.id))
+    }
+    if (idsNuevos.length) restauraciones.push(supabase.from('productos_factura').delete().in('id', idsNuevos))
+    const resultados = await Promise.allSettled(restauraciones)
+    if (resultados.some(resultado => resultado.status === 'rejected' || resultado.value?.error)) {
+      throw new Error('La edición no se completó y no se pudo restaurar todo. Revisa esta factura antes de intentarlo de nuevo.')
+    }
+    throw error
+  }
+  mostrarFacturaGuardada(facturaActualizada)
 }
 
 // =============================
@@ -848,17 +941,59 @@ async function generarFacturaPDF() {
   )
 }
 
+function destinoDespuesDeGuardar() {
+  if (parametrosFactura.get('volver') === 'cuenta' || facturaEditando || clienteInicialId) {
+    return `estado_cuenta.html?id=${encodeURIComponent(clienteSelect.value || facturaEditando?.cliente_id || clienteInicialId)}`
+  }
+  return 'index.html'
+}
+
 // MODAL
 descargarDesdeModal.onclick = async () => {
-  await generarFacturaPDF()
-  modalSuccess.classList.add('hidden')
-
-  window.location.href = "index.html"
+  try {
+    await generarFacturaPDF()
+    window.location.href = destinoDespuesDeGuardar()
+  } catch (error) {
+    alert(error.message || 'No se pudo descargar el PDF')
+  }
 }
 cerrarModalSuccess.onclick = () => {
   modalSuccess.classList.add('hidden')
+  window.location.href = destinoDespuesDeGuardar()
+}
 
-  window.location.href = "index.html"
+async function cargarFacturaEdicion() {
+  const { data: factura, error } = await supabase.from('facturas')
+    .select('*').eq('id', facturaEditarId).single()
+  if (error || !factura) throw error || new Error('No se encontró la factura')
+  const [{ data: productos, error: errorProductos }, { data: abonos, error: errorAbonos }] = await Promise.all([
+    supabase.from('productos_factura').select('*').eq('factura_id', factura.id),
+    supabase.from('abonos').select('*').eq('factura_id', factura.id)
+  ])
+  if (errorProductos || errorAbonos) throw errorProductos || errorAbonos
+  facturaEditando = factura
+  detallesOriginales = productos || []
+  abonosExistentes = abonos || []
+  await cargarClientes(factura.cliente_id)
+  document.title = `Editar factura #${factura.numero}`
+  document.getElementById('tituloFormularioFactura').textContent = `Editar factura #${factura.numero}`
+  document.getElementById('tituloFacturaGuardada').textContent = 'Factura actualizada'
+  guardarBtn.textContent = 'Guardar cambios'
+  tipoInput.value = factura.tipo
+  tipoText.textContent = factura.tipo === 'credito' ? 'Crédito' : 'Contado'
+  tipoText.classList.remove('text-gray-500')
+  calendario.setDate(fechaLocal(factura.fecha), true)
+  saldoAnteriorInput.value = factura.saldo_anterior || 0
+  actualizarVistaProductos()
+  detallesOriginales.forEach(producto => agregarProducto({
+    subcategoriaId: producto.subcategoria_id,
+    descripcion: producto.descripcion,
+    cantidad: producto.cantidad,
+    precio: producto.precio
+  }))
+  if (!detallesOriginales.length) agregarProducto()
+  calcularTotal()
+  actualizarTipoFactura(factura.tipo)
 }
 
 // INIT
@@ -872,13 +1007,27 @@ async function init() {
   allowInput: true
 })
 
-  await cargarModalCliente()
-  await cargarClientes()
-  await cargarData()
-
-  actualizarVistaProductos()
-  window.addEventListener('resize', actualizarVistaProductos)
-  if (esMobile()) addBtn.click()
+  try {
+    await cargarModalCliente()
+    await cargarData()
+    if (facturaEditarId) await cargarFacturaEdicion()
+    else {
+      document.title = 'Nueva Factura'
+      await cargarClientes(clienteInicialId)
+      actualizarVistaProductos()
+      if (esMobile()) addBtn.click()
+    }
+    const volver = document.getElementById('volverEstadoCuenta')
+    if (clienteInicialId || facturaEditando || parametrosFactura.get('volver') === 'cuenta') {
+      volver.href = `estado_cuenta.html?id=${encodeURIComponent(clienteInicialId || facturaEditando?.cliente_id || clienteSelect.value)}`
+      volver.classList.remove('hidden')
+    }
+    window.addEventListener('resize', actualizarVistaProductos)
+  } catch (error) {
+    console.error(error)
+    alert(error.message || 'No se pudo cargar la factura')
+    guardarBtn.disabled = true
+  }
 }
 
 init()
