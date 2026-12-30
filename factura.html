@@ -23,6 +23,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <link rel="stylesheet" href="css/ui-polish.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 </head>
 
@@ -48,7 +49,7 @@
       </button>
 
       <div id="clienteList"
-        class="hidden absolute z-50 mt-2 w-full bg-white border rounded-lg shadow-lg max-h-60 overflow-y-auto">
+        class="hidden absolute z-50 mt-2 w-full bg-white border border-pink-100 rounded-2xl shadow-lg max-h-60 overflow-y-auto p-1">
       </div>
 
       <input type="hidden" id="clienteSelect">
@@ -74,13 +75,13 @@
       </button>
 
       <div id="tipoList"
-        class="hidden absolute z-50 mt-2 w-full bg-white border rounded-lg shadow-lg overflow-hidden">
+        class="hidden absolute z-50 mt-2 w-full bg-white border border-pink-100 rounded-2xl shadow-lg overflow-hidden p-1">
 
-        <div class="p-3 hover:bg-gray-100 cursor-pointer" data-value="contado">
+        <div class="p-3 rounded-xl hover:bg-pink-50 cursor-pointer" data-value="contado">
           Contado
         </div>
 
-        <div class="p-3 hover:bg-gray-100 cursor-pointer" data-value="credito">
+        <div class="p-3 rounded-xl hover:bg-pink-50 cursor-pointer" data-value="credito">
           Crédito
         </div>
 
@@ -206,7 +207,7 @@
       </div>
       <div>
         <label for="categoriaNuevaSubcategoria" class="block mb-1 text-sm font-medium">Categoría</label>
-        <select id="categoriaNuevaSubcategoria" required class="w-full p-2 border rounded-lg bg-white"></select>
+        <select id="categoriaNuevaSubcategoria" class="w-full p-2 border rounded-lg bg-white"></select>
         <button id="mostrarNuevaCategoria" type="button" class="text-primary text-sm mt-2">+ Crear categoría</button>
       </div>
       <div id="panelNuevaCategoria" class="hidden flex gap-2">
@@ -223,6 +224,7 @@
 </div>
 
 <script type="module" src="js/factura.js"></script>
+<script type="module" src="js/ui-select.js"></script>
 
 <!-- =============================
      NAVBAR SCRIPT

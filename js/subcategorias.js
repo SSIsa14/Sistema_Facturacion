@@ -79,7 +79,7 @@ async function cargarCategorias(selectedId = null) {
     const item = document.createElement('div')
 
     item.className = `
-      p-3 hover:bg-gray-100 cursor-pointer transition
+      mx-1 my-0.5 p-3 rounded-xl hover:bg-pink-50 cursor-pointer transition
     `
 
     item.textContent = c.nombre
@@ -93,7 +93,7 @@ async function cargarCategorias(selectedId = null) {
 
   const nueva = document.createElement('button')
   nueva.type = 'button'
-  nueva.className = 'w-full p-3 text-left text-primary font-medium border-t hover:bg-gray-100'
+  nueva.className = 'w-full p-3 text-left text-primary font-medium border-t hover:bg-pink-50 rounded-xl'
   nueva.textContent = '+ Crear categoría'
   nueva.onclick = () => {
     panelCrearCategoria.classList.remove('hidden')

@@ -21,6 +21,7 @@
   </script>
 
   <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="css/ui-polish.css">
 </head>
 
 <body class="bg-gray-50 text-gray-800">
@@ -34,13 +35,13 @@
     <h2 class="text-2xl font-bold">Categorías</h2>
 
     <button id="openModal"
-      class="bg-primary text-white px-4 py-2 rounded-lg flex items-center gap-2">
+      class="bg-primary text-white px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm">
       <i data-lucide="plus"></i>
       Nueva
     </button>
   </div>
 
-  <div class="bg-white rounded-xl shadow p-4 mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+  <div class="bg-white rounded-2xl shadow p-4 mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
     <div class="relative sm:col-span-2 lg:col-span-1">
       <label for="buscarCategorias" class="sr-only">Buscar categorías</label>
       <i data-lucide="search" class="absolute left-3 top-3 w-4 h-4 text-gray-400"></i>
@@ -68,7 +69,7 @@
   <p id="vacioCategorias" class="hidden bg-white rounded-xl shadow p-6 text-center text-gray-500">No hay categorías con esos filtros.</p>
 
   <!-- TABLA -->
-  <div id="contenedorTablaCategorias" class="hidden lg:block bg-white rounded-xl shadow overflow-x-auto">
+  <div id="contenedorTablaCategorias" class="hidden lg:block bg-white rounded-2xl shadow overflow-x-auto">
     <table class="w-full text-sm">
       <thead class="bg-gray-100 text-left">
         <tr>
@@ -86,7 +87,7 @@
 
 <!-- MODAL -->
 <div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
-  <div class="bg-white p-6 rounded-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+  <div class="bg-white p-6 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
 
     <h3 id="modalTitle" class="text-lg font-semibold mb-4">Nueva Categoría</h3>
 
@@ -96,10 +97,10 @@
       <p id="errorCategoria" class="hidden text-sm text-red-600" role="alert"></p>
 
       <div class="flex justify-end gap-2">
-        <button type="button" id="closeModal" class="px-3 py-1 border rounded">
+        <button type="button" id="closeModal" class="px-4 py-2 border rounded-xl">
           Cancelar
         </button>
-        <button type="submit" class="bg-primary text-white px-3 py-1 rounded">
+        <button type="submit" class="bg-primary text-white px-4 py-2 rounded-xl">
           Guardar
         </button>
       </div>
@@ -109,6 +110,7 @@
 </div>
 
 <script type="module" src="js/categorias.js"></script>
+<script type="module" src="js/ui-select.js"></script>
 
 <!-- NAVBAR -->
 <script>

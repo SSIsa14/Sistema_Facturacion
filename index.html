@@ -23,6 +23,7 @@
   </script>
 
   <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="css/ui-polish.css">
 </head>
 
 <body class="bg-white text-gray-800 font-['Inter',_sans-serif]">
@@ -40,11 +41,18 @@
         Gestiona tus facturas y clientes fácilmente
       </p>
 
-      <a href="factura.html"
-        class="inline-flex items-center justify-center gap-2 bg-primary text-white px-6 py-3 rounded-xl font-semibold shadow-lg shadow-primary/20 hover:scale-105 transition-transform duration-300">
-        <i data-lucide="plus" class="w-5 h-5"></i>
-        Nueva Factura
-      </a>
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+        <a href="factura.html"
+          class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-primary text-white px-6 py-3 rounded-xl font-semibold shadow-lg shadow-primary/20 hover:scale-105 transition-transform duration-300">
+          <i data-lucide="plus" class="w-5 h-5"></i>
+          Nueva Factura
+        </a>
+        <a href="finanzas.html"
+          class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white text-primary border border-primary/30 px-6 py-3 rounded-xl font-semibold shadow hover:bg-pink-50 transition">
+          <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+          Ver finanzas
+        </a>
+      </div>
 
     </div>
   </main>

@@ -111,9 +111,9 @@ async function cargarClientes() {
   const { data } = await supabase.from('clientes').select('*').order('nombre')
 
   clienteList.innerHTML = `
-    <div class="p-2 border-b sticky top-0 bg-white z-10">
+    <div class="p-2 border-b sticky top-0 bg-white rounded-t-xl z-10">
       <input type="text"
-        class="buscarCliente w-full p-2 border rounded text-sm"
+        class="buscarCliente w-full p-2.5 border rounded-xl text-sm"
         placeholder="Buscar cliente...">
     </div>
     <div class="listaClientes"></div>
@@ -127,7 +127,7 @@ async function cargarClientes() {
   // ==============================
   data.forEach(c => {
     const div = document.createElement('div')
-    div.className = "cliente-item p-3 hover:bg-gray-100 cursor-pointer"
+    div.className = "cliente-item mx-1 my-0.5 p-3 rounded-xl hover:bg-pink-50 cursor-pointer transition"
     div.textContent = c.nombre
     div.dataset.nombre = (c.nombre || '').toLowerCase()
 
@@ -152,7 +152,7 @@ async function cargarClientes() {
   // NUEVO CLIENTE
   // ==============================
   const nuevo = document.createElement('div')
-  nuevo.className = "p-3 text-primary font-medium hover:bg-gray-100 cursor-pointer flex items-center gap-2"
+  nuevo.className = "mx-1 my-0.5 p-3 rounded-xl text-primary font-medium hover:bg-pink-50 cursor-pointer flex items-center gap-2 transition"
   nuevo.innerHTML = `
     <i data-lucide="user-plus"></i>
     Nuevo cliente
@@ -210,10 +210,10 @@ async function cargarCatalogo() {
 // =============================
 function getProductoDropdown() {
   return `
-    <div class="p-2 border-b">
+    <div class="p-2 border-b bg-white rounded-t-xl">
       <input type="text"
         placeholder="Buscar..."
-        class="buscarSub w-full p-2 border rounded text-sm">
+        class="buscarSub w-full p-2.5 border rounded-xl text-sm">
     </div>
 
     <div class="listaSub">
@@ -227,7 +227,7 @@ function getProductoDropdown() {
           )
 
         const subs = subsUnicas.map(s => `
-          <div class="p-2 hover:bg-gray-100 cursor-pointer sub-item"
+          <div class="mx-1 p-2 rounded-lg hover:bg-pink-50 cursor-pointer sub-item"
             data-id="${s.id}"
             data-name="${escaparHtml(s.nombre)}"
             data-cat="${escaparHtml(cat.nombre.toLowerCase())}"
@@ -238,7 +238,7 @@ function getProductoDropdown() {
 
           return `
             <div class="bloque-cat">
-              <div class="bg-gray-100 px-2 py-1 text-xs font-bold">
+              <div class="bg-pink-50 text-primary px-3 py-1.5 mx-1 rounded-lg text-xs font-bold">
                 ${escaparHtml(cat.nombre)}
               </div>
               ${subs}
@@ -247,11 +247,11 @@ function getProductoDropdown() {
         }).join('')
       }
     </div>
-    <div class="sinResultadosSub hidden p-3 border-t bg-pink-50">
+    <div class="sinResultadosSub hidden p-3 m-1 rounded-xl bg-pink-50">
       <p class="text-sm text-gray-600 mb-2">No encontramos esa subcategoría.</p>
       <button type="button" class="agregarSubBusqueda w-full text-left text-primary font-semibold break-words"></button>
     </div>
-    <button type="button" class="nuevaSub-item w-full p-3 text-left text-primary font-medium border-t hover:bg-gray-50">+ Nueva subcategoría</button>
+    <button type="button" class="nuevaSub-item w-full p-3 text-left text-primary font-medium border-t hover:bg-pink-50 rounded-xl">+ Nueva subcategoría</button>
   `
 }
 
@@ -392,7 +392,7 @@ function agregarProducto(datos = {}) {
           <i data-lucide="chevron-down"></i>
         </button>
 
-        <div class="productoList hidden absolute z-[9999] top-full left-0 mt-1 w-full bg-white border rounded-lg shadow-lg max-h-60 overflow-auto">
+        <div class="productoList hidden absolute z-[9999] top-full left-0 mt-1 w-full bg-white border border-pink-100 rounded-2xl shadow-lg max-h-60 overflow-auto p-1">
           ${getProductoDropdown()}
         </div>
 
@@ -456,7 +456,7 @@ function agregarProducto(datos = {}) {
           <i data-lucide="chevron-down"></i>
         </button>
 
-        <div class="productoList hidden absolute z-[999] mt-1 w-full bg-white border rounded-lg shadow-lg max-h-60 overflow-auto">
+        <div class="productoList hidden absolute z-[999] mt-1 w-full bg-white border border-pink-100 rounded-2xl shadow-lg max-h-60 overflow-auto p-1">
           
         ${getProductoDropdown()}
         </div>

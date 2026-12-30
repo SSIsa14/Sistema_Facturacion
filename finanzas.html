@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finanzas | Sistema de Facturación</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { colors: { primary: '#E13C96', secondary: '#8AC440' } } }
+    }
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="css/ui-polish.css">
+  <style>
+    .grafica { position: relative; height: 290px; }
+    .grafica-alta { height: 330px; }
+    .kpi-valor { font-size: clamp(1.05rem, 3.5vw, 1.8rem); overflow-wrap: anywhere; }
+    @media (max-width: 640px) {
+      .grafica { height: 250px; }
+      .grafica-alta { height: 280px; }
+    }
+  </style>
+</head>
+<body class="bg-[#fbf9fc] text-gray-800">
+  <div id="navbar"></div>
+
+  <main class="pt-28 px-4 sm:px-6 pb-12 max-w-7xl mx-auto space-y-6">
+    <section class="relative rounded-3xl bg-gradient-to-br from-[#E13C96] via-[#cc398f] to-[#7b3b9f] text-white p-5 sm:p-7 shadow-xl shadow-pink-100">
+      <div class="pr-12">
+          <p class="text-sm font-semibold uppercase tracking-widest text-white/80">Resumen del negocio</p>
+          <h2 class="text-2xl sm:text-3xl font-bold mt-1">Finanzas</h2>
+          <p class="text-white/90 mt-2 max-w-2xl">Consulta ventas, cobros, cartera y los clientes y productos que más mueven tu negocio.</p>
+      </div>
+      <button id="actualizarFinanzas" type="button" class="absolute top-4 right-4 sm:top-6 sm:right-6 inline-flex items-center justify-center w-9 h-9 bg-white/20 hover:bg-white/30 border border-white/30 rounded-xl disabled:opacity-60"
+        title="Actualizar datos" aria-label="Actualizar datos">
+        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+      </button>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-5" aria-label="Filtros del panel">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h3 class="font-bold text-lg">Filtros</h3>
+        <button id="restablecerFiltros" type="button" class="text-primary font-semibold text-sm py-2">Restablecer</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div>
+          <label for="periodoFiltro" class="block text-sm font-medium mb-1">Período</label>
+          <select id="periodoFiltro" class="w-full p-2.5 border rounded-xl bg-white">
+            <option value="12m">Últimos 12 meses</option>
+            <option value="anio">Este año</option>
+            <option value="anterior">Año anterior</option>
+            <option value="mes">Mes específico</option>
+            <option value="personalizado">Personalizado</option>
+          </select>
+        </div>
+        <div>
+          <p class="block text-sm font-medium mb-1">Mes específico</p>
+          <div class="grid grid-cols-2 gap-2">
+            <select id="mesNumeroFiltro" aria-label="Mes específico: mes" class="w-full p-2.5 border rounded-xl bg-white">
+              <option value="">Mes</option>
+              <option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option>
+              <option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option>
+              <option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option>
+              <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
+            </select>
+            <select id="anioMesFiltro" aria-label="Mes específico: año" class="w-full p-2.5 border rounded-xl bg-white">
+              <option value="">Año</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="desdeFiltro" class="block text-sm font-medium mb-1">Desde</label>
+          <input id="desdeFiltro" type="date" class="w-full p-2.5 border rounded-xl bg-white">
+        </div>
+        <div>
+          <label for="hastaFiltro" class="block text-sm font-medium mb-1">Hasta</label>
+          <input id="hastaFiltro" type="date" class="w-full p-2.5 border rounded-xl bg-white">
+        </div>
+        <div>
+          <label for="clienteFiltro" class="block text-sm font-medium mb-1">Cliente</label>
+          <select id="clienteFiltro" data-search="always" class="w-full p-2.5 border rounded-xl bg-white">
+            <option value="todos">Todos los clientes</option>
+          </select>
+        </div>
+        <div>
+          <label for="tipoFiltro" class="block text-sm font-medium mb-1">Tipo de factura</label>
+          <select id="tipoFiltro" class="w-full p-2.5 border rounded-xl bg-white">
+            <option value="todos">Todas</option>
+            <option value="contado">Contado</option>
+            <option value="credito">Crédito</option>
+          </select>
+        </div>
+        <div>
+          <label for="limiteRanking" class="block text-sm font-medium mb-1">Mostrar en rankings</label>
+          <select id="limiteRanking" class="w-full p-2.5 border rounded-xl bg-white">
+            <option value="5">Top 5</option>
+            <option value="10">Top 10</option>
+          </select>
+        </div>
+      </div>
+      <p id="errorFiltros" class="hidden text-red-600 text-sm mt-3" role="alert"></p>
+      <p class="text-xs text-gray-500 mt-3">Las ventas muestran productos facturados, sin el saldo antiguo. Los cobros muestran contado y abonos registrados. El saldo pendiente se calcula hasta la fecha final.</p>
+    </section>
+
+    <p id="cargandoFinanzas" class="bg-white rounded-xl p-6 text-center text-gray-500 shadow-sm" role="status">Cargando datos financieros...</p>
+    <div id="errorFinanzas" class="hidden bg-red-50 border border-red-200 text-red-700 rounded-xl p-4" role="alert"></div>
+
+    <div id="contenidoFinanzas" class="hidden space-y-6">
+      <section class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4" aria-label="Indicadores principales">
+        <article class="bg-white rounded-2xl border border-pink-100 shadow-sm p-4">
+          <div class="text-primary mb-2"><i data-lucide="trending-up" class="w-5 h-5"></i></div>
+          <p class="text-xs sm:text-sm text-gray-500">Ventas de productos</p>
+          <p id="kpiVentas" class="kpi-valor font-bold text-gray-900 mt-1">C$ 0.00</p>
+        </article>
+        <article class="bg-white rounded-2xl border border-green-100 shadow-sm p-4">
+          <div class="text-secondary mb-2"><i data-lucide="wallet" class="w-5 h-5"></i></div>
+          <p class="text-xs sm:text-sm text-gray-500">Cobrado</p>
+          <p id="kpiCobros" class="kpi-valor font-bold text-gray-900 mt-1">C$ 0.00</p>
+        </article>
+        <article class="bg-white rounded-2xl border border-purple-100 shadow-sm p-4">
+          <div class="text-purple-600 mb-2"><i data-lucide="clock-3" class="w-5 h-5"></i></div>
+          <p class="text-xs sm:text-sm text-gray-500">Saldo pendiente</p>
+          <p id="kpiPendiente" class="kpi-valor font-bold text-gray-900 mt-1">C$ 0.00</p>
+        </article>
+        <article class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+          <div class="text-blue-600 mb-2"><i data-lucide="file-text" class="w-5 h-5"></i></div>
+          <p class="text-xs sm:text-sm text-gray-500">Facturas</p>
+          <p id="kpiFacturas" class="kpi-valor font-bold text-gray-900 mt-1">0</p>
+        </article>
+        <article class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+          <div class="text-orange-500 mb-2"><i data-lucide="users" class="w-5 h-5"></i></div>
+          <p class="text-xs sm:text-sm text-gray-500">Clientes compradores</p>
+          <p id="kpiClientes" class="kpi-valor font-bold text-gray-900 mt-1">0</p>
+        </article>
+        <article class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+          <div class="text-teal-600 mb-2"><i data-lucide="receipt" class="w-5 h-5"></i></div>
+          <p class="text-xs sm:text-sm text-gray-500">Venta media</p>
+          <p id="kpiTicket" class="kpi-valor font-bold text-gray-900 mt-1">C$ 0.00</p>
+        </article>
+      </section>
+
+      <section class="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6" aria-label="Evolución mensual">
+        <article class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 min-w-0">
+          <h3 class="font-bold text-lg">Ventas y cobros por mes</h3>
+          <p class="text-sm text-gray-500 mb-4">Compara lo facturado en productos con el dinero recibido.</p>
+          <div class="overflow-x-auto pb-1"><div id="anchoVentas" class="grafica-alta relative"><canvas id="graficaVentas" role="img" aria-label="Ventas y cobros por mes"></canvas><p id="vacioMensualVentas" class="hidden absolute inset-0 flex items-center justify-center text-gray-400 text-sm">Sin ventas ni cobros en este período</p></div></div>
+          <p class="text-xs text-gray-400 sm:hidden mt-2">Desliza la gráfica para ver más meses.</p>
+        </article>
+        <article class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 min-w-0">
+          <h3 class="font-bold text-lg">Saldo pendiente por mes</h3>
+          <p class="text-sm text-gray-500 mb-4">Cartera estimada al cierre de cada mes.</p>
+          <div class="overflow-x-auto pb-1"><div id="anchoPendiente" class="grafica-alta relative"><canvas id="graficaPendiente" role="img" aria-label="Saldo pendiente por mes"></canvas><p id="vacioMensualPendiente" class="hidden absolute inset-0 flex items-center justify-center text-gray-400 text-sm">No hay saldos pendientes</p></div></div>
+          <p class="text-xs text-gray-400 sm:hidden mt-2">Desliza la gráfica para ver más meses.</p>
+        </article>
+      </section>
+
+      <section class="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6" aria-label="Clientes destacados">
+        <article class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 min-w-0">
+          <h3 class="font-bold text-lg">Clientes que más compran</h3>
+          <p class="text-sm text-gray-500">Ventas de productos en el período.</p>
+          <div class="grafica mt-4"><canvas id="graficaClientesCompra" role="img" aria-label="Clientes con más compras"></canvas><p id="vacioClientesCompra" class="hidden absolute inset-0 flex items-center justify-center text-gray-400 text-sm">Sin compras en este período</p></div>
+          <div id="listaClientesCompra" class="mt-3 space-y-1"></div>
+          <p class="text-xs text-gray-400 mt-2">Toca una barra o un nombre para abrir el estado de cuenta.</p>
+        </article>
+        <article class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 min-w-0">
+          <h3 class="font-bold text-lg">Clientes que más deben</h3>
+          <p class="text-sm text-gray-500">Saldo pendiente hasta la fecha final.</p>
+          <div class="grafica mt-4"><canvas id="graficaClientesDeuda" role="img" aria-label="Clientes con mayor saldo pendiente"></canvas><p id="vacioClientesDeuda" class="hidden absolute inset-0 flex items-center justify-center text-gray-400 text-sm">No hay saldos pendientes</p></div>
+          <div id="listaClientesDeuda" class="mt-3 space-y-1"></div>
+          <p class="text-xs text-gray-400 mt-2">Toca una barra o un nombre para abrir el estado de cuenta.</p>
+        </article>
+      </section>
+
+      <section class="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6" aria-label="Productos destacados">
+        <article class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 min-w-0">
+          <h3 class="font-bold text-lg">Categorías más vendidas</h3>
+          <p class="text-sm text-gray-500">Importe de productos del período.</p>
+          <div class="grafica mt-4"><canvas id="graficaCategorias" role="img" aria-label="Categorías más vendidas"></canvas><p id="vacioCategorias" class="hidden absolute inset-0 flex items-center justify-center text-gray-400 text-sm">Sin productos en este período</p></div>
+          <div id="leyendaCategorias" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm"></div>
+        </article>
+        <article class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div><h3 class="font-bold text-lg">Subcategorías más vendidas</h3><p class="text-sm text-gray-500">Filtra por categoría para ver su detalle.</p></div>
+            <select id="categoriaProductoFiltro" aria-label="Filtrar subcategorías por categoría" class="w-full sm:w-auto max-w-full border rounded-lg p-2 text-sm bg-white"><option value="todas">Todas las categorías</option></select>
+          </div>
+          <div class="grafica mt-4"><canvas id="graficaSubcategorias" role="img" aria-label="Subcategorías más vendidas"></canvas><p id="vacioSubcategorias" class="hidden absolute inset-0 flex items-center justify-center text-gray-400 text-sm">Sin productos en este período</p></div>
+          <div id="listaSubcategorias" class="mt-3 space-y-1"></div>
+        </article>
+      </section>
+
+      <p class="text-xs text-gray-500 px-1">El saldo pendiente incluye deudas antiguas añadidas a facturas a crédito. Si una factura se marcó pagada sin registrar todos sus abonos, el histórico de cartera es aproximado.</p>
+    </div>
+  </main>
+
+  <script type="module" src="js/finanzas.js"></script>
+  <script type="module" src="js/ui-select.js"></script>
+  <script>
+    fetch('components/navbar.html')
+      .then(res => res.text())
+      .then(html => {
+        document.getElementById('navbar').innerHTML = html
+        lucide.createIcons()
+        const btn = document.getElementById('menuBtn')
+        const menu = document.getElementById('mobileMenu')
+        if (btn && menu) btn.addEventListener('click', () => {
+          menu.classList.toggle('hidden')
+          menu.classList.toggle('flex')
+        })
+      })
+  </script>
+</body>
+</html>

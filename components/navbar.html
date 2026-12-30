@@ -13,7 +13,7 @@
     </a>
 
     <!--  MENU DESKTOP -->
-    <div class="hidden md:flex items-center gap-6 font-medium">
+    <div class="hidden xl:flex items-center gap-4 text-sm font-medium">
 
       <a href="index.html"
         class="nav-link">
@@ -33,6 +33,11 @@
         Facturas
       </a>
 
+      <a href="finanzas.html" class="nav-link">
+        <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+        Finanzas
+      </a>
+
       <a href="categoria_producto.html"
         class="nav-link">
         <i data-lucide="layout-grid" class="w-4 h-4"></i>
@@ -48,7 +53,7 @@
 
     <!-- BOTÓN MOBILE -->
     <button id="menuBtn"
-      class="md:hidden text-gray-700 p-2 rounded-lg hover:bg-gray-100 transition">
+      class="xl:hidden text-gray-700 p-2 rounded-lg hover:bg-gray-100 transition">
       <i data-lucide="menu"></i>
     </button>
 
@@ -56,7 +61,7 @@
 
   <!--  MENU MOBILE -->
   <div id="mobileMenu"
-    class="hidden flex-col px-4 pb-4 md:hidden bg-white border-t border-gray-100 space-y-2 animate-fadeIn">
+    class="hidden flex-col px-4 pb-4 xl:hidden bg-white border-t border-gray-100 space-y-2 max-h-[calc(100vh-76px)] overflow-y-auto animate-fadeIn">
 
     <a href="index.html" class="nav-mobile">
       <i data-lucide="home"></i> Inicio
@@ -68,6 +73,10 @@
 
     <a href="his_factura.html" class="nav-mobile">
       <i data-lucide="file-text"></i> Facturas
+    </a>
+
+    <a href="finanzas.html" class="nav-mobile">
+      <i data-lucide="bar-chart-3"></i> Finanzas
     </a>
 
     <a href="categoria_producto.html" class="nav-mobile">

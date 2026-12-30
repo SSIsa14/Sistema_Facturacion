@@ -21,6 +21,7 @@
   </script>
 
   <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="css/ui-polish.css">
 </head>
 
 <body class="bg-gray-50 text-gray-800">
@@ -34,13 +35,13 @@
     <h2 class="text-2xl font-bold">Subcategorías</h2>
 
     <button id="openModal"
-      class="bg-primary text-white px-4 py-2 rounded-lg flex items-center gap-2">
+      class="bg-primary text-white px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm">
       <i data-lucide="plus"></i>
       Nueva
     </button>
   </div>
 
-  <div class="bg-white rounded-xl shadow p-4 mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+  <div class="bg-white rounded-2xl shadow p-4 mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
     <div class="relative sm:col-span-2 lg:col-span-1">
       <label for="buscarSubcategorias" class="sr-only">Buscar subcategorías</label>
       <i data-lucide="search" class="absolute left-3 top-3 w-4 h-4 text-gray-400"></i>
@@ -66,7 +67,7 @@
   <p id="vacioSubcategorias" class="hidden bg-white rounded-xl shadow p-6 text-center text-gray-500">No hay subcategorías con esos filtros.</p>
 
   <!-- TABLA -->
-  <div id="contenedorTablaSubcategorias" class="hidden lg:block bg-white rounded-xl shadow overflow-x-auto">
+  <div id="contenedorTablaSubcategorias" class="hidden lg:block bg-white rounded-2xl shadow overflow-x-auto">
     <table class="w-full text-sm">
       <thead class="bg-gray-100 text-left">
         <tr>
@@ -85,7 +86,7 @@
 <!-- MODAL -->
 <div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
 
-  <div class="bg-white p-6 rounded-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+  <div class="bg-white p-6 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
 
     <h3 id="modalTitle" class="text-lg font-semibold mb-4">
       Nueva Subcategoría
@@ -112,7 +113,7 @@
         </button>
 
         <div id="dropdownList"
-          class="hidden absolute z-50 mt-2 w-full bg-white border rounded-lg shadow-lg max-h-60 overflow-y-auto">
+          class="hidden absolute z-50 mt-2 w-full bg-white border border-pink-100 rounded-2xl shadow-lg max-h-60 overflow-y-auto p-1">
         </div>
 
         <input type="hidden" id="categoria">
@@ -128,11 +129,11 @@
       <!-- BOTONES -->
       <div class="flex justify-end gap-2">
         <button type="button" id="closeModal"
-          class="px-3 py-1 border rounded">
+          class="px-4 py-2 border rounded-xl">
           Cancelar
         </button>
 
-        <button type="submit" class="bg-primary text-white px-3 py-1 rounded">
+        <button type="submit" class="bg-primary text-white px-4 py-2 rounded-xl">
           Guardar
         </button>
       </div>
@@ -142,6 +143,7 @@
 </div>
 
 <script type="module" src="js/subcategorias.js"></script>
+<script type="module" src="js/ui-select.js"></script>
 
 <!-- NAVBAR -->
 <script>

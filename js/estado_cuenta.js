@@ -842,6 +842,7 @@ window.abrirModalEditar = async (facturaId) => {
 
   // Tipo
   editTipoFactura.value = facturaEditando.tipo || 'credito'
+  editTipoFactura.dispatchEvent(new Event('ui-select:sync'))
 
   // Saldo anterior
   editSaldoAnterior.value = facturaEditando.saldo_anterior || 0
@@ -892,8 +893,8 @@ function editAgregarFilaProducto(prod = null) {
             <i data-lucide="chevron-down" class="w-4 h-4 text-gray-400 flex-shrink-0"></i>
           </button>
           <div class="editProdList hidden absolute z-[200] mt-1 w-full bg-white border rounded-xl shadow-lg max-h-48 overflow-auto">
-            <div class="p-2 border-b sticky top-0 bg-white">
-              <input type="text" class="editBuscarSub w-full p-1.5 border rounded text-xs" placeholder="Buscar...">
+            <div class="p-2 border-b sticky top-0 bg-white rounded-t-xl">
+              <input type="text" class="editBuscarSub w-full p-2 border rounded-xl text-xs" placeholder="Buscar...">
             </div>
             <div class="editSubItems">
               ${buildSubcatOptions()}
@@ -1002,7 +1003,7 @@ function buildSubcatOptions() {
     return `
       <div class="text-xs font-bold text-gray-400 px-2 pt-2">${cat.nombre}</div>
       ${subs.map(s => `
-        <div class="editSubItem p-2 hover:bg-primary/10 cursor-pointer text-sm"
+        <div class="editSubItem mx-1 p-2 rounded-lg hover:bg-primary/10 cursor-pointer text-sm"
           data-id="${s.id}" data-name="${s.nombre}">
           ${s.nombre}
         </div>
