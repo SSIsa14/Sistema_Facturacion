@@ -4,6 +4,7 @@ import { cargarModalCliente, abrirModalCliente } from './modalCliente.js'
 let clientes = []
 
 const table = document.getElementById('clientesTable')
+const cardsContainer = document.getElementById('cardsContainer')
 const searchInput = document.getElementById('searchInput')
 const openModalBtn = document.getElementById('openModal')
 
@@ -22,7 +23,7 @@ openModalBtn.onclick = () => {
 async function cargarClientes() {
   const { data } = await supabase.from('clientes').select('*').order('nombre')
   clientes = data || []
-  renderClientes(clientes)
+  filtrarClientes()
 }
 
 // =============================
@@ -31,9 +32,8 @@ async function cargarClientes() {
 function renderClientes(lista) {
 
   const tablaContainer = document.getElementById('tablaContainer')
-  const cardsContainer = document.getElementById('cardsContainer')
 
-  const esMobile = window.innerWidth < 768
+  const esMobile = window.innerWidth < 1024
 
   table.innerHTML = ''
   cardsContainer.innerHTML = ''
@@ -48,7 +48,8 @@ function renderClientes(lista) {
 
     lista.forEach(c => {
       cardsContainer.innerHTML += `
-        <div class="bg-white rounded-xl shadow p-4 space-y-3">
+        <div class="cliente-card bg-white rounded-xl shadow p-4 space-y-3 cursor-pointer hover:shadow-md transition"
+          data-id="${c.id}" tabindex="0" role="link" aria-label="Ver estado de cuenta">
 
           <!-- NOMBRE -->
           <div>
@@ -113,7 +114,8 @@ function renderClientes(lista) {
 
     lista.forEach(c => {
       table.innerHTML += `
-        <tr class="border-t hover:bg-gray-50 transition">
+        <tr class="cliente-row border-t hover:bg-gray-50 transition cursor-pointer"
+          data-id="${c.id}" tabindex="0" role="link" aria-label="Ver estado de cuenta">
 
           <td class="p-3 font-semibold text-gray-800">
             ${c.nombre}
@@ -165,6 +167,32 @@ function renderClientes(lista) {
   lucide.createIcons()
 }
 
+cardsContainer.addEventListener('click', e => {
+  if (e.target.closest('button')) return
+  const card = e.target.closest('.cliente-card')
+  if (card) window.verEstadoCuenta(card.dataset.id)
+})
+
+cardsContainer.addEventListener('keydown', e => {
+  if (e.target.matches('.cliente-card') && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault()
+    window.verEstadoCuenta(e.target.dataset.id)
+  }
+})
+
+table.addEventListener('click', e => {
+  if (e.target.closest('button')) return
+  const row = e.target.closest('.cliente-row')
+  if (row) window.verEstadoCuenta(row.dataset.id)
+})
+
+table.addEventListener('keydown', e => {
+  if (e.target.matches('.cliente-row') && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault()
+    window.verEstadoCuenta(e.target.dataset.id)
+  }
+})
+
 // =============================
 // EDITAR (usa mismo modal)
 // =============================
@@ -192,13 +220,13 @@ window.verEstadoCuenta = (id) => {
 }
 
 window.addEventListener('resize', () => {
-  renderClientes(clientes)
+  filtrarClientes()
 })
 
 // =============================
 // BUSCAR
 // =============================
-searchInput.addEventListener('input', () => {
+function filtrarClientes() {
   const texto = searchInput.value.toLowerCase()
 
   const filtrados = clientes.filter(c =>
@@ -206,7 +234,9 @@ searchInput.addEventListener('input', () => {
   )
 
   renderClientes(filtrados)
-})
+}
+
+searchInput.addEventListener('input', filtrarClientes)
 
 // =============================
 // INIT

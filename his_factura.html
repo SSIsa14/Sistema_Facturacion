@@ -90,6 +90,29 @@
 
 </main>
 
+<div id="modalAbonoFactura" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
+  <div class="bg-white p-6 rounded-xl w-full max-w-sm max-h-[90vh] overflow-y-auto shadow-xl">
+    <h3 id="tituloAbonoFactura" class="text-lg font-semibold mb-3">Abonar factura</h3>
+    <p class="text-sm text-gray-600 mb-4">Pendiente: C$ <span id="pendienteAbonoFactura">0.00</span></p>
+    <form id="formAbonoFactura" class="space-y-4">
+      <div>
+        <label for="montoAbonoFactura" class="block text-sm font-medium mb-1">Monto del abono</label>
+        <input id="montoAbonoFactura" type="number" min="0.01" step="0.01" required class="w-full p-2 border rounded-lg">
+      </div>
+      <div>
+        <label for="fechaAbonoFactura" class="block text-sm font-medium mb-1">Fecha del abono</label>
+        <input id="fechaAbonoFactura" type="date" required class="w-full p-2 border rounded-lg">
+      </div>
+      <p class="text-sm text-gray-600">Restante: C$ <span id="restanteAbonoFactura">0.00</span></p>
+      <p id="errorAbonoFactura" class="hidden text-sm text-red-600" role="alert"></p>
+      <div class="flex justify-end gap-2">
+        <button id="cancelarAbonoFactura" type="button" class="border px-3 py-2 rounded-lg">Cancelar</button>
+        <button id="guardarAbonoFactura" type="submit" class="bg-secondary text-white px-3 py-2 rounded-lg">Guardar abono</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- =============================
      MODAL DETALLE
 ============================= -->

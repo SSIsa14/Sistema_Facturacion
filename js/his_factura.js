@@ -17,6 +17,13 @@ const filtroFecha = document.getElementById('filtroFecha')
 const modal = document.getElementById('modalDetalle')
 const detalleContenido = document.getElementById('detalleContenido')
 const cerrarDetalle = document.getElementById('cerrarDetalle')
+const modalAbonoFactura = document.getElementById('modalAbonoFactura')
+const formAbonoFactura = document.getElementById('formAbonoFactura')
+const montoAbonoFactura = document.getElementById('montoAbonoFactura')
+const pendienteAbonoFactura = document.getElementById('pendienteAbonoFactura')
+const restanteAbonoFactura = document.getElementById('restanteAbonoFactura')
+const fechaAbonoFactura = document.getElementById('fechaAbonoFactura')
+const errorAbonoFactura = document.getElementById('errorAbonoFactura')
 
 // PDF
 const pdfContainer = document.getElementById('pdfContainer')
@@ -29,6 +36,8 @@ const pdfTotal = document.getElementById('pdfTotal')
 
 let facturas = []
 let filtroEstado = 'todos'
+let facturaAbonando = null
+let pendienteAbonando = 0
 
 // =============================
 // CARGAR FACTURAS
@@ -40,7 +49,7 @@ async function cargarFacturas() {
     .order('numero', { ascending: false })
 
   facturas = data || []
-  renderFacturas(facturas)
+  filtrar()
 }
 
 // =============================
@@ -87,7 +96,7 @@ function renderFacturas(listaData) {
       : ''
 
     lista.innerHTML += `
-      <div class="bg-white rounded-2xl shadow hover:shadow-lg transition p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 border border-gray-100">
+      <div class="bg-white rounded-2xl shadow hover:shadow-lg transition p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border border-gray-100">
 
         <!-- INFO IZQUIERDA -->
         <div class="flex flex-col">
@@ -124,7 +133,14 @@ function renderFacturas(listaData) {
         </div>
 
         <!-- ACCIONES -->
-        <div class="flex gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          ${f.tipo === 'credito' && f.estado !== 'pagado' ? `
+          <button onclick="abrirAbonoFactura('${f.id}')"
+            class="group flex items-center gap-2 px-6 py-2 rounded-full bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 hover:shadow-md transition-all duration-200"
+            title="Abonar factura">
+            <i data-lucide="plus-circle" class="w-4 h-4 text-green-600 group-hover:scale-110 transition"></i>
+            <span class="font-semibold text-sm">Abonar</span>
+          </button>` : ''}
           
           <button 
             onclick="verDetalle('${f.id}')"
@@ -150,6 +166,99 @@ function renderFacturas(listaData) {
 
   lucide.createIcons()
 }
+
+function mostrarErrorAbono(mensaje = '') {
+  errorAbonoFactura.textContent = mensaje
+  errorAbonoFactura.classList.toggle('hidden', !mensaje)
+}
+
+async function obtenerPendiente(factura) {
+  const { data, error } = await supabase.from('abonos')
+    .select('monto').eq('factura_id', factura.id)
+  if (error) throw error
+  const abonado = (data || []).reduce((s, a) => s + Number(a.monto), 0)
+  return Math.max(0, Math.round((Number(factura.total) - abonado) * 100) / 100)
+}
+
+window.abrirAbonoFactura = async id => {
+  mostrarErrorAbono()
+  try {
+    const { data: factura, error } = await supabase.from('facturas')
+      .select('*').eq('id', id).single()
+    if (error) throw error
+    if (factura.tipo !== 'credito') throw new Error('Esta factura es de contado')
+    const pendiente = await obtenerPendiente(factura)
+    if (pendiente <= 0) {
+      await cargarFacturas()
+      return alert('Esta factura ya está pagada')
+    }
+
+    facturaAbonando = factura
+    pendienteAbonando = pendiente
+    document.getElementById('tituloAbonoFactura').textContent = `Abonar factura #${factura.numero}`
+    pendienteAbonoFactura.textContent = pendiente.toFixed(2)
+    restanteAbonoFactura.textContent = pendiente.toFixed(2)
+    montoAbonoFactura.value = ''
+    montoAbonoFactura.max = pendiente.toFixed(2)
+    const hoy = new Date()
+    fechaAbonoFactura.value = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`
+    modalAbonoFactura.classList.remove('hidden')
+    modalAbonoFactura.classList.add('flex')
+  } catch (error) {
+    alert(error.message || 'No se pudo abrir el abono')
+  }
+}
+
+montoAbonoFactura.addEventListener('input', () => {
+  const monto = Number(montoAbonoFactura.value) || 0
+  restanteAbonoFactura.textContent = Math.max(0, pendienteAbonando - monto).toFixed(2)
+})
+
+document.getElementById('cancelarAbonoFactura').onclick = () => {
+  modalAbonoFactura.classList.add('hidden')
+  modalAbonoFactura.classList.remove('flex')
+}
+
+formAbonoFactura.addEventListener('submit', async e => {
+  e.preventDefault()
+  const boton = document.getElementById('guardarAbonoFactura')
+  if (boton.disabled || !facturaAbonando) return
+  boton.disabled = true
+  mostrarErrorAbono()
+  try {
+    const monto = Number(montoAbonoFactura.value)
+    const pendiente = await obtenerPendiente(facturaAbonando)
+    if (!Number.isFinite(monto) || monto <= 0 || monto > pendiente ||
+        Math.abs(monto * 100 - Math.round(monto * 100)) > 1e-8 || !fechaAbonoFactura.value) {
+      throw new Error(`El abono debe estar entre C$ 0.01 y C$ ${pendiente.toFixed(2)}`)
+    }
+    const fecha = new Date(`${fechaAbonoFactura.value}T12:00:00`)
+    if (Number.isNaN(fecha.getTime())) throw new Error('Selecciona una fecha válida')
+
+    const { data: abono, error: errorInsertar } = await supabase.from('abonos')
+      .insert([{ factura_id: facturaAbonando.id, monto, fecha: fecha.toISOString() }])
+      .select().single()
+    if (errorInsertar) throw errorInsertar
+
+    const estado = monto >= pendiente ? 'pagado' : 'abonado'
+    const { error: errorEstado } = await supabase.from('facturas')
+      .update({ estado }).eq('id', facturaAbonando.id)
+    if (errorEstado) {
+      await supabase.from('abonos').delete().eq('id', abono.id)
+      throw errorEstado
+    }
+
+    modalAbonoFactura.classList.add('hidden')
+    modalAbonoFactura.classList.remove('flex')
+    facturaAbonando = null
+    await cargarFacturas()
+    alert('Abono guardado correctamente')
+  } catch (error) {
+    mostrarErrorAbono(error.message || 'No se pudo guardar el abono')
+  } finally {
+    boton.disabled = false
+  }
+})
 
 function formatearFechaGuate(fecha) {
   if (!fecha) return ''

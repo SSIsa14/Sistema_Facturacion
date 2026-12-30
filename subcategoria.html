@@ -30,7 +30,7 @@
 <main class="pt-28 px-4 pb-10 max-w-4xl mx-auto">
 
   <!-- HEADER -->
-  <div class="flex justify-between items-center mb-6">
+  <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
     <h2 class="text-2xl font-bold">Subcategorías</h2>
 
     <button id="openModal"
@@ -40,8 +40,33 @@
     </button>
   </div>
 
+  <div class="bg-white rounded-xl shadow p-4 mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+    <div class="relative sm:col-span-2 lg:col-span-1">
+      <label for="buscarSubcategorias" class="sr-only">Buscar subcategorías</label>
+      <i data-lucide="search" class="absolute left-3 top-3 w-4 h-4 text-gray-400"></i>
+      <input id="buscarSubcategorias" type="search" placeholder="Buscar subcategoría..."
+        class="w-full pl-10 pr-3 py-2 border rounded-lg">
+    </div>
+    <div>
+      <label for="filtroCategoria" class="sr-only">Filtrar por categoría</label>
+      <select id="filtroCategoria" class="w-full px-3 py-2 border rounded-lg bg-white">
+        <option value="todas">Todas las categorías</option>
+      </select>
+    </div>
+    <div>
+      <label for="ordenSubcategorias" class="sr-only">Ordenar subcategorías</label>
+      <select id="ordenSubcategorias" class="w-full px-3 py-2 border rounded-lg bg-white">
+        <option value="asc">Nombre: A a Z</option>
+        <option value="desc">Nombre: Z a A</option>
+      </select>
+    </div>
+  </div>
+
+  <p id="resumenSubcategorias" class="text-sm text-gray-500 mb-3" aria-live="polite"></p>
+  <p id="vacioSubcategorias" class="hidden bg-white rounded-xl shadow p-6 text-center text-gray-500">No hay subcategorías con esos filtros.</p>
+
   <!-- TABLA -->
-  <div class="bg-white rounded-xl shadow overflow-hidden">
+  <div id="contenedorTablaSubcategorias" class="hidden lg:block bg-white rounded-xl shadow overflow-x-auto">
     <table class="w-full text-sm">
       <thead class="bg-gray-100 text-left">
         <tr>
@@ -53,13 +78,14 @@
       <tbody id="tablaSubcategorias"></tbody>
     </table>
   </div>
+  <div id="cardsSubcategorias" class="lg:hidden space-y-3"></div>
 
 </main>
 
 <!-- MODAL -->
-<div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center">
+<div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4">
 
-  <div class="bg-white p-6 rounded-xl w-full max-w-md">
+  <div class="bg-white p-6 rounded-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
 
     <h3 id="modalTitle" class="text-lg font-semibold mb-4">
       Nueva Subcategoría
@@ -92,6 +118,13 @@
         <input type="hidden" id="categoria">
       </div>
 
+      <button type="button" id="mostrarCrearCategoria" class="text-primary text-sm">+ Crear categoría</button>
+      <div id="panelCrearCategoria" class="hidden flex gap-2">
+        <input id="nombreCrearCategoria" type="text" class="flex-1 min-w-0 p-2 border rounded-lg" placeholder="Nombre de categoría">
+        <button id="guardarCrearCategoria" type="button" class="bg-secondary text-white px-3 rounded-lg">Crear</button>
+      </div>
+      <p id="errorSubcategoria" class="hidden text-sm text-red-600" role="alert"></p>
+
       <!-- BOTONES -->
       <div class="flex justify-end gap-2">
         <button type="button" id="closeModal"
@@ -99,7 +132,7 @@
           Cancelar
         </button>
 
-        <button class="bg-primary text-white px-3 py-1 rounded">
+        <button type="submit" class="bg-primary text-white px-3 py-1 rounded">
           Guardar
         </button>
       </div>

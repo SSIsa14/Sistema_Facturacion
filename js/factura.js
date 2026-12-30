@@ -1,6 +1,7 @@
 import { supabase } from './supabase.js'
 import { htmlFacturaPDF, descargarPDF } from './pdf.js'
 import { cargarModalCliente, abrirModalCliente } from './modalCliente.js'
+import { crearCategoria, crearSubcategoria } from './catalogo.js'
 
 function fmtFecha(fecha) {
   if (!fecha) return ''
@@ -38,9 +39,19 @@ const descargarDesdeModal = document.getElementById('descargarDesdeModal')
 const cerrarModalSuccess = document.getElementById('cerrarModalSuccess')
 const tablaProductosContainer = document.getElementById('tablaProductosContainer')
 const cardsProductosContainer = document.getElementById('cardsProductosContainer')
+const seccionAbonoInicial = document.getElementById('seccionAbonoInicial')
+const abonoInicial = document.getElementById('abonoInicial')
+const restanteInicial = document.getElementById('restanteInicial')
+const modalNuevaSubcategoria = document.getElementById('modalNuevaSubcategoria')
+const formNuevaSubcategoria = document.getElementById('formNuevaSubcategoria')
+const nombreNuevaSubcategoria = document.getElementById('nombreNuevaSubcategoria')
+const categoriaNuevaSubcategoria = document.getElementById('categoriaNuevaSubcategoria')
+const panelNuevaCategoria = document.getElementById('panelNuevaCategoria')
+const nombreNuevaCategoria = document.getElementById('nombreNuevaCategoria')
+const errorNuevaSubcategoria = document.getElementById('errorNuevaSubcategoria')
 
 function esMobile() {
-  return window.innerWidth < 768
+  return window.innerWidth < 1024
 }
 
 // =============================
@@ -52,11 +63,17 @@ let descripciones = []
 let total = 0
 let facturaGuardada = null
 let calendario
+let seleccionarSubcategoriaNueva = null
+let modoProductosMobile = null
+
+const escaparHtml = valor => String(valor ?? '').replace(/[&<>"']/g, c => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[c])
 
 // =============================
 // DROPDOWNS GENERALES (CLIENTE + TIPO)
 // =============================
-function setupDropdown(btn, list, textEl, inputEl = null) {
+function setupDropdown(btn, list, textEl, inputEl = null, onChange = null) {
 
   btn.onclick = () => list.classList.toggle('hidden')
 
@@ -69,6 +86,7 @@ function setupDropdown(btn, list, textEl, inputEl = null) {
   list.querySelectorAll('div[data-value]').forEach(item => {
     item.onclick = () => {
       if (inputEl) inputEl.value = item.dataset.value
+      if (onChange) onChange(item.dataset.value)
 
       textEl.textContent = item.textContent
       textEl.classList.remove('text-gray-500')
@@ -169,15 +187,22 @@ async function cargarClientes() {
 // DATA
 // =============================
 async function cargarData() {
-  const { data: cat } = await supabase.from('categorias').select('*')
-  const { data: sub } = await supabase.from('subcategorias').select('*')
+  await cargarCatalogo()
   const { data: descs } = await supabase
     .from('productos_factura')
     .select('descripcion, subcategoria_id')
 
+  descripciones = (descs || []).filter(d => d.descripcion)
+}
+
+async function cargarCatalogo() {
+  const { data: cat, error: errorCat } = await supabase.from('categorias').select('*')
+  if (errorCat) throw errorCat
+  const { data: sub, error: errorSub } = await supabase.from('subcategorias').select('*')
+  if (errorSub) throw errorSub
+
   categorias = cat || []
   subcategorias = sub || []
-  descripciones = (descs || []).filter(d => d.descripcion)
 }
 
 // =============================
@@ -204,17 +229,17 @@ function getProductoDropdown() {
         const subs = subsUnicas.map(s => `
           <div class="p-2 hover:bg-gray-100 cursor-pointer sub-item"
             data-id="${s.id}"
-            data-name="${s.nombre}"
-            data-cat="${cat.nombre.toLowerCase()}"
-            data-sub="${s.nombre.toLowerCase()}">
-            ${s.nombre}
+            data-name="${escaparHtml(s.nombre)}"
+            data-cat="${escaparHtml(cat.nombre.toLowerCase())}"
+            data-sub="${escaparHtml(s.nombre.toLowerCase())}">
+            ${escaparHtml(s.nombre)}
           </div>
         `).join('')
 
           return `
             <div class="bloque-cat">
               <div class="bg-gray-100 px-2 py-1 text-xs font-bold">
-                ${cat.nombre}
+                ${escaparHtml(cat.nombre)}
               </div>
               ${subs}
             </div>
@@ -222,21 +247,136 @@ function getProductoDropdown() {
         }).join('')
       }
     </div>
+    <div class="sinResultadosSub hidden p-3 border-t bg-pink-50">
+      <p class="text-sm text-gray-600 mb-2">No encontramos esa subcategoría.</p>
+      <button type="button" class="agregarSubBusqueda w-full text-left text-primary font-semibold break-words"></button>
+    </div>
+    <button type="button" class="nuevaSub-item w-full p-3 text-left text-primary font-medium border-t hover:bg-gray-50">+ Nueva subcategoría</button>
   `
 }
+
+function mostrarErrorSubcategoria(mensaje = '') {
+  errorNuevaSubcategoria.textContent = mensaje
+  errorNuevaSubcategoria.classList.toggle('hidden', !mensaje)
+}
+
+function llenarCategorias(selectedId = '') {
+  categoriaNuevaSubcategoria.replaceChildren()
+  const placeholder = new Option('Selecciona una categoría', '')
+  categoriaNuevaSubcategoria.add(placeholder)
+  categorias.sort((a, b) => a.nombre.localeCompare(b.nombre)).forEach(c => {
+    categoriaNuevaSubcategoria.add(new Option(c.nombre, c.id))
+  })
+  categoriaNuevaSubcategoria.value = selectedId
+}
+
+async function abrirModalNuevaSubcategoria(seleccionar, nombreInicial = '') {
+  seleccionarSubcategoriaNueva = seleccionar
+  formNuevaSubcategoria.reset()
+  nombreNuevaSubcategoria.value = nombreInicial
+  panelNuevaCategoria.classList.add('hidden')
+  mostrarErrorSubcategoria()
+  await cargarCatalogo()
+  llenarCategorias()
+  modalNuevaSubcategoria.classList.remove('hidden')
+  modalNuevaSubcategoria.classList.add('flex')
+  nombreNuevaSubcategoria.focus()
+}
+
+document.getElementById('cancelarNuevaSubcategoria').onclick = () => {
+  modalNuevaSubcategoria.classList.add('hidden')
+  modalNuevaSubcategoria.classList.remove('flex')
+}
+
+document.getElementById('mostrarNuevaCategoria').onclick = () => {
+  panelNuevaCategoria.classList.remove('hidden')
+  nombreNuevaCategoria.focus()
+}
+
+document.getElementById('guardarNuevaCategoria').onclick = async e => {
+  const boton = e.currentTarget
+  if (boton.disabled) return
+  boton.disabled = true
+  mostrarErrorSubcategoria()
+  try {
+    const categoria = await crearCategoria(nombreNuevaCategoria.value)
+    await cargarCatalogo()
+    llenarCategorias(categoria.id)
+    nombreNuevaCategoria.value = ''
+    panelNuevaCategoria.classList.add('hidden')
+  } catch (error) {
+    mostrarErrorSubcategoria(error.message || 'No se pudo crear la categoría')
+  } finally {
+    boton.disabled = false
+  }
+}
+
+formNuevaSubcategoria.addEventListener('submit', async e => {
+  e.preventDefault()
+  const boton = document.getElementById('guardarNuevaSubcategoria')
+  if (boton.disabled) return
+  boton.disabled = true
+  mostrarErrorSubcategoria()
+  try {
+    const subcategoria = await crearSubcategoria(nombreNuevaSubcategoria.value, categoriaNuevaSubcategoria.value)
+    await cargarCatalogo()
+    document.querySelectorAll('.productoList').forEach(list => {
+      list.innerHTML = getProductoDropdown()
+    })
+    seleccionarSubcategoriaNueva?.(subcategoria)
+    modalNuevaSubcategoria.classList.add('hidden')
+    modalNuevaSubcategoria.classList.remove('flex')
+  } catch (error) {
+    mostrarErrorSubcategoria(error.message || 'No se pudo crear la subcategoría')
+  } finally {
+    boton.disabled = false
+  }
+})
 
 // =============================
 // PRODUCTOS
 // =============================
 addBtn.onclick = () => {
+  actualizarVistaProductos()
+  agregarProducto()
+}
+
+function leerProducto(container) {
+  return {
+    subcategoriaId: container.querySelector('.subcategoria')?.value || '',
+    subcategoriaNombre: container.querySelector('.productoBtn span')?.textContent || '',
+    descripcion: container.querySelector('.descripcion')?.value || '',
+    cantidad: container.querySelector('.cantidad')?.value || '1',
+    precio: container.querySelector('.precio')?.value || '0'
+  }
+}
+
+function actualizarVistaProductos() {
+  const mobile = esMobile()
+  if (modoProductosMobile === mobile) return
+
+  const productos = modoProductosMobile === null ? [] : Array.from(
+    modoProductosMobile
+      ? cardsProductosContainer.querySelectorAll(':scope > div')
+      : productosTable.querySelectorAll('tr')
+  ).map(leerProducto)
+
+  productosTable.replaceChildren()
+  cardsProductosContainer.replaceChildren()
+  modoProductosMobile = mobile
+  tablaProductosContainer.classList.toggle('hidden', mobile)
+  cardsProductosContainer.classList.toggle('hidden', !mobile)
+  document.getElementById('tituloProductosMobile').classList.toggle('hidden', !mobile)
+  productos.forEach(agregarProducto)
+  calcularTotal()
+}
+
+function agregarProducto(datos = {}) {
 
   // =============================
   // MOBILE → CARD
   // =============================
-  if (esMobile()) {
-    
-    tablaProductosContainer.classList.add('hidden')
-    cardsProductosContainer.classList.remove('hidden')
+  if (modoProductosMobile) {
 
     const card = document.createElement('div')
 
@@ -252,7 +392,7 @@ addBtn.onclick = () => {
           <i data-lucide="chevron-down"></i>
         </button>
 
-        <div class="productoList hidden absolute z-[9999] top-full left-0 mt-1 w-64 bg-white border rounded-lg shadow-lg max-h-60 overflow-auto">
+        <div class="productoList hidden absolute z-[9999] top-full left-0 mt-1 w-full bg-white border rounded-lg shadow-lg max-h-60 overflow-auto">
           ${getProductoDropdown()}
         </div>
 
@@ -297,7 +437,7 @@ addBtn.onclick = () => {
 
     cardsProductosContainer.appendChild(card)
 
-    setupProductoLogic(card)
+    setupProductoLogic(card, datos)
 
   }
 
@@ -305,9 +445,6 @@ addBtn.onclick = () => {
   // DESKTOP → TABLA
   // =============================
   else {
-
-    tablaProductosContainer.classList.remove('hidden')
-    cardsProductosContainer.classList.add('hidden')
 
     const row = document.createElement('tr')
 
@@ -355,7 +492,7 @@ addBtn.onclick = () => {
 
     productosTable.appendChild(row)
 
-    setupProductoLogic(row)
+    setupProductoLogic(row, datos)
   }
 
   lucide.createIcons()
@@ -374,7 +511,7 @@ document.addEventListener('click', (e) => {
   })
 })
 
-function setupProductoLogic(container) {
+function setupProductoLogic(container, datos = {}) {
 
   const btn = container.querySelector('.productoBtn')
   const list = container.querySelector('.productoList')
@@ -400,11 +537,11 @@ function setupProductoLogic(container) {
   // =============================
   // BUSCADOR SUBCATEGORIA
   // =============================
-  const buscar = list.querySelector('.buscarSub')
-
-if (buscar) {
-  buscar.addEventListener('input', () => {
-    const val = buscar.value.toLowerCase()
+  list.addEventListener('input', e => {
+    if (!e.target.matches('.buscarSub')) return
+    const nombreBuscado = e.target.value.trim()
+    const val = nombreBuscado.toLowerCase()
+    let coincidencias = 0
 
     list.querySelectorAll('.bloque-cat').forEach(bloque => {
 
@@ -420,35 +557,44 @@ if (buscar) {
 
         item.style.display = coincide ? 'block' : 'none'
 
-        if (coincide) hayVisible = true
+        if (coincide) {
+          hayVisible = true
+          coincidencias++
+        }
       })
 
       // ocultar toda la categoría si no hay coincidencias
       bloque.style.display = hayVisible ? 'block' : 'none'
     })
-  })
-}
 
-  if (buscar) {
-  buscar.addEventListener('click', (e) => {
-    e.stopPropagation()
+    const sinResultados = Boolean(nombreBuscado) && coincidencias === 0
+    list.querySelector('.sinResultadosSub').classList.toggle('hidden', !sinResultados)
+    list.querySelector('.nuevaSub-item').classList.toggle('hidden', sinResultados)
+    list.querySelector('.agregarSubBusqueda').textContent = `+ Agregar subcategoría «${nombreBuscado}»`
   })
-}
+
+  list.addEventListener('click', e => e.stopPropagation())
 
   // =============================
   // SELECCIONAR SUBCATEGORIA
   // =============================
-  list.querySelectorAll('.sub-item').forEach(item => {
-    item.onclick = () => {
-      hidden.value = item.dataset.id
-      subcategoriaSeleccionada = item.dataset.id
+  function seleccionar(subcategoria) {
+    hidden.value = subcategoria.id
+    subcategoriaSeleccionada = subcategoria.id
+    btn.querySelector('span').textContent = subcategoria.nombre
+    btn.classList.remove('text-gray-500')
+    list.classList.add('hidden')
+    descInput.value = subcategoria.nombre
+  }
 
-      btn.querySelector('span').textContent = item.dataset.name
-      btn.classList.remove('text-gray-500')
-
+  list.addEventListener('click', e => {
+    const item = e.target.closest('.sub-item')
+    if (item) seleccionar({ id: item.dataset.id, nombre: item.dataset.name })
+    if (e.target.closest('.nuevaSub-item, .agregarSubBusqueda')) {
       list.classList.add('hidden')
-
-      descInput.value = item.dataset.name
+      abrirModalNuevaSubcategoria(seleccionar, list.querySelector('.buscarSub')?.value.trim() || '').catch(error => {
+        alert(error.message || 'No se pudo abrir el catálogo')
+      })
     }
   })
 
@@ -473,7 +619,7 @@ if (buscar) {
 
     descList.innerHTML = sugerencias.map(d => `
       <div class="p-2 hover:bg-gray-100 cursor-pointer">
-        ${d.descripcion}
+        ${escaparHtml(d.descripcion)}
       </div>
     `).join('')
 
@@ -503,6 +649,21 @@ if (buscar) {
   cant.oninput = calc
   precio.oninput = calc
 
+  if (datos.subcategoriaId) {
+    const subcategoria = subcategorias.find(s => String(s.id) === String(datos.subcategoriaId))
+    if (subcategoria) seleccionar(subcategoria)
+    else {
+      hidden.value = datos.subcategoriaId
+      subcategoriaSeleccionada = datos.subcategoriaId
+      btn.querySelector('span').textContent = datos.subcategoriaNombre || 'Producto'
+      btn.classList.remove('text-gray-500')
+    }
+  }
+  if (datos.descripcion !== undefined) descInput.value = datos.descripcion
+  if (datos.cantidad !== undefined) cant.value = datos.cantidad
+  if (datos.precio !== undefined) precio.value = datos.precio
+  calc()
+
   container.querySelector('.delete').onclick = () => {
     container.remove()
     calcularTotal()
@@ -525,9 +686,22 @@ function calcularTotal() {
   subtotalProductosSpan.textContent = subtotalProductos.toFixed(2)
   saldoAnteriorDisplay.textContent = saldoAnterior.toFixed(2)
   totalSpan.textContent = total.toFixed(2)
+  actualizarRestanteInicial()
+}
+
+function actualizarRestanteInicial() {
+  abonoInicial.max = Math.max(total, 0).toFixed(2)
+  restanteInicial.textContent = Math.max(total - (Number(abonoInicial.value) || 0), 0).toFixed(2)
+}
+
+function actualizarTipoFactura(tipo) {
+  seccionAbonoInicial.classList.toggle('hidden', tipo !== 'credito')
+  if (tipo !== 'credito') abonoInicial.value = '0'
+  actualizarRestanteInicial()
 }
 
 saldoAnteriorInput.addEventListener('input', calcularTotal)
+abonoInicial.addEventListener('input', actualizarRestanteInicial)
 
 // =============================
 // GUARDAR
@@ -535,6 +709,13 @@ saldoAnteriorInput.addEventListener('input', calcularTotal)
 guardarBtn.onclick = async () => {
 
   if (!clienteSelect.value) return alert("Selecciona cliente")
+  if (!tipoInput.value) return alert('Selecciona el tipo de factura')
+  calcularTotal()
+  const montoAbono = tipoInput.value === 'credito' ? Number(abonoInicial.value || 0) : 0
+  if (!Number.isFinite(montoAbono) || montoAbono < 0 || montoAbono > total ||
+      Math.abs(montoAbono * 100 - Math.round(montoAbono * 100)) > 1e-8) {
+    return alert('El abono debe estar entre C$ 0.00 y el total de la factura')
+  }
 
   // evita doble toque en el teléfono (creaba la factura dos veces)
   if (guardarBtn.disabled) return
@@ -542,7 +723,7 @@ guardarBtn.onclick = async () => {
   guardarBtn.textContent = 'Guardando...'
 
   try {
-    await guardarFactura()
+    await guardarFactura(montoAbono)
   } catch (err) {
     console.error(err)
     alert('Error al guardar la factura, revisa tu conexión')
@@ -551,9 +732,10 @@ guardarBtn.onclick = async () => {
   }
 }
 
-async function guardarFactura() {
+async function guardarFactura(montoAbono) {
   const tipo = tipoInput.value
-  const estado = tipo === 'contado' ? 'pagado' : 'pendiente'
+  const estado = tipo === 'contado' || (montoAbono > 0 && montoAbono >= total)
+    ? 'pagado' : montoAbono > 0 ? 'abonado' : 'pendiente'
 
   const saldoAnterior = Number(saldoAnteriorInput.value) || 0
 
@@ -573,8 +755,6 @@ async function guardarFactura() {
     .select()
     .single()
   if (error) throw error
-
-  facturaGuardada = factura
 
   const detalles = []
 
@@ -612,6 +792,21 @@ async function guardarFactura() {
     throw errorDetalles
   }
 
+  if (montoAbono > 0) {
+    const { error: errorAbono } = await supabase.from('abonos').insert([{
+      factura_id: factura.id,
+      monto: montoAbono,
+      fecha: fechaSeleccionada.toISOString()
+    }])
+    if (errorAbono) {
+      await supabase.from('productos_factura').delete().eq('factura_id', factura.id)
+      await supabase.from('facturas').delete().eq('id', factura.id)
+      throw errorAbono
+    }
+  }
+
+  facturaGuardada = factura
+
   modalSuccess.classList.remove('hidden')
   modalSuccess.classList.add('flex')
 
@@ -644,8 +839,11 @@ async function generarFacturaPDF() {
   `)
   .eq('factura_id', facturaGuardada.id)
 
+  const { data: abonosFactura } = await supabase.from('abonos')
+    .select('*').eq('factura_id', facturaGuardada.id)
+
   await descargarPDF(
-    htmlFacturaPDF(facturaGuardada, cliente, detalles || []),
+    htmlFacturaPDF(facturaGuardada, cliente, detalles || [], abonosFactura || []),
     `factura_${facturaGuardada.numero || facturaGuardada.id}.pdf`
   )
 }
@@ -665,7 +863,7 @@ cerrarModalSuccess.onclick = () => {
 
 // INIT
 async function init() {
-  setupDropdown(tipoBtn, tipoList, tipoText, tipoInput)
+  setupDropdown(tipoBtn, tipoList, tipoText, tipoInput, actualizarTipoFactura)
 
   // FECHA 
   calendario = flatpickr("#fechaFactura", {
@@ -678,20 +876,9 @@ async function init() {
   await cargarClientes()
   await cargarData()
 
-  //  SI ES MOBILE
-  if (esMobile()) {
-
-    // mostrar título
-    document.getElementById('tituloProductosMobile')
-      .classList.remove('hidden')
-
-    // activar vista cards
-    tablaProductosContainer.classList.add('hidden')
-    cardsProductosContainer.classList.remove('hidden')
-
-    // crear primera card automáticamente
-    addBtn.click()
-  }
+  actualizarVistaProductos()
+  window.addEventListener('resize', actualizarVistaProductos)
+  if (esMobile()) addBtn.click()
 }
 
 init()
