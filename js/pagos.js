@@ -47,30 +47,30 @@ export function montarSelectorMetodoPago(host) {
   host.innerHTML = `
     <fieldset>
       <legend class="block text-sm font-medium text-gray-700 mb-2">Método de pago</legend>
-      <div class="grid grid-cols-2 gap-2">
-        <label class="pago-opcion flex items-center gap-2 border rounded-xl p-3 cursor-pointer text-sm">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label class="pago-opcion flex items-center gap-2 border rounded-xl p-3 cursor-pointer text-sm min-w-0">
           <input type="radio" name="${nombre}-metodo" value="efectivo" class="accent-pink-600">
           <span>Efectivo</span>
         </label>
-        <label class="pago-opcion flex items-center gap-2 border rounded-xl p-3 cursor-pointer text-sm">
+        <label class="pago-opcion flex items-center gap-2 border rounded-xl p-3 cursor-pointer text-sm min-w-0">
           <input type="radio" name="${nombre}-metodo" value="transferencia" class="accent-pink-600">
           <span>Transferencia</span>
         </label>
       </div>
       <div class="pago-bancos hidden mt-3">
         <p class="text-sm font-medium text-gray-700 mb-2">Banco de la transferencia</p>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <label class="pago-opcion flex items-center justify-between gap-2 border rounded-xl p-2.5 cursor-pointer text-sm min-w-0">
+        <div class="grid grid-cols-1 gap-2">
+          <label class="pago-opcion flex items-center justify-between gap-3 border rounded-xl px-3 py-2 cursor-pointer text-sm min-w-0 min-h-14">
             <span class="flex items-center gap-2 min-w-0"><input type="radio" name="${nombre}-banco" value="BAC" class="accent-pink-600"><span>BAC</span></span>
-            <img src="imagenes/bancos/bac.svg" alt="" class="w-16 h-8 object-contain shrink-0">
+            <img src="imagenes/bancos/bac.svg" alt="" class="block w-24 h-10 object-contain shrink-0">
           </label>
-          <label class="pago-opcion flex items-center justify-between gap-2 border rounded-xl p-2.5 cursor-pointer text-sm min-w-0">
+          <label class="pago-opcion flex items-center justify-between gap-3 border rounded-xl px-3 py-2 cursor-pointer text-sm min-w-0 min-h-14">
             <span class="flex items-center gap-2 min-w-0"><input type="radio" name="${nombre}-banco" value="LAFISE" class="accent-pink-600"><span>LAFISE</span></span>
-            <img src="imagenes/bancos/lafise.svg" alt="" class="w-16 h-8 object-contain shrink-0">
+            <img src="imagenes/bancos/lafise.svg" alt="" class="block w-24 h-10 object-contain shrink-0">
           </label>
-          <label class="pago-opcion flex items-center justify-between gap-2 border rounded-xl p-2.5 cursor-pointer text-sm min-w-0">
+          <label class="pago-opcion flex items-center justify-between gap-3 border rounded-xl px-3 py-2 cursor-pointer text-sm min-w-0 min-h-14">
             <span class="flex items-center gap-2 min-w-0"><input type="radio" name="${nombre}-banco" value="BANPRO" class="accent-pink-600"><span>Banpro</span></span>
-            <img src="imagenes/bancos/banpro.png" alt="" class="w-16 h-8 object-contain shrink-0">
+            <img src="imagenes/bancos/banpro.png" alt="" class="block w-24 h-10 object-contain shrink-0">
           </label>
         </div>
       </div>
@@ -127,6 +127,9 @@ export async function registrarPago({ clienteId, facturaId = null, monto, fecha,
     p_banco_transferencia: metodoPago.metodo_pago === 'transferencia' ? metodoPago.banco_transferencia : null
   })
   if (error) {
+    if (error.code === '22P02' && /enum estado_factura/i.test(error.message || '')) {
+      throw new Error('Falta aplicar la corrección de la función de abonos en Supabase.')
+    }
     if (/registrar_abono_cliente|schema cache/i.test(error.message || '')) {
       throw new Error('Falta aplicar la actualización de la base de datos para registrar abonos.')
     }
