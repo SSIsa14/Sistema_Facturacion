@@ -925,8 +925,7 @@ window.descargarFacturaCompleta = async (facturaId) => {
     .eq('factura_id', facturaId)
 
   await descargarPDF(
-    htmlFacturaPDF(factura, clienteActual, detalles || [], abonosFactura || [],
-      calcularCuentaCliente(facturas, abonos)),
+    htmlFacturaPDF(factura, clienteActual, detalles || [], abonosFactura || []),
     `factura_${factura.numero}.pdf`
   )
 }

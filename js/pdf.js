@@ -146,36 +146,14 @@ export function pdfGracias() {
     </div>`
 }
 
-export function pdfResumenCuenta(resumen) {
-  if (!resumen) return ''
-  const ultimos = resumen.diasAbonos.slice(0, 3)
-  return `
-    <div class="pdf-keep" style="margin-top:8px; padding:7px; border:1px solid ${LINEA}; border-radius:6px;">
-      <div style="font-size:10px; font-weight:bold; color:${ROSA_OSCURO}; margin-bottom:4px;">Resumen de cuenta del cliente</div>
-      ${pdfCajas([
-        { label: 'Compras', valor: resumen.compras },
-        { label: 'Abonos', valor: resumen.pagos, color: '#20803a' },
-        { label: 'Saldo pendiente', valor: resumen.saldoFinal, color: '#c02b4e' }
-      ])}
-      ${resumen.saldosAnteriores > 0 ? `<div style="font-size:8.5px; color:#666;">Incluye C$ ${dinero(resumen.saldosAnteriores)} de saldo anterior no registrado como compra nueva.</div>` : ''}
-      ${ultimos.length ? `
-        <div style="margin-top:4px; font-size:8.5px; color:#666;">Últimos abonos:</div>
-        ${ultimos.map(grupo => `<div style="display:flex; justify-content:space-between; gap:8px; font-size:8.5px;">
-          <span>Abono del ${fmtFecha(grupo.fecha)}</span>
-          <b>C$ ${dinero(grupo.monto)}</b>
-        </div>`).join('')}` : ''}
-    </div>`
-}
-
 // Factura individual completa
-export function htmlFacturaPDF(factura, cliente, detalles, abonosFactura = [], resumen = null) {
+export function htmlFacturaPDF(factura, cliente, detalles, abonosFactura = []) {
   return pdfHoja(`
     ${pdfEncabezado(`Factura #${factura.numero || factura.id}`, [fmtFecha(factura.fecha), factura.tipo?.toUpperCase()])}
     ${pdfCliente(cliente)}
     ${pdfTablaProductos(detalles)}
     ${pdfTotales(factura, detalles)}
     ${pdfAbonos(factura, abonosFactura)}
-    ${pdfResumenCuenta(resumen)}
     ${pdfGracias()}
   `)
 }
