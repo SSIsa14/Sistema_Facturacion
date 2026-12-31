@@ -217,8 +217,10 @@ function renderHistorialAbonos() {
     historialAbonosEl.appendChild(vacio)
   }
   for (const grupo of (historialExpandido ? gruposHistorial : gruposHistorial.slice(0, 6))) {
-    const tarjeta = document.createElement('article')
+    const tarjeta = document.createElement('details')
     tarjeta.className = 'border border-gray-200 rounded-xl p-3 sm:p-4 min-w-0 bg-gray-50'
+    const encabezado = document.createElement('summary')
+    encabezado.className = 'cursor-pointer list-none'
     const cabecera = document.createElement('div')
     cabecera.className = 'flex flex-wrap items-start justify-between gap-2'
     const datos = document.createElement('div')
@@ -235,10 +237,21 @@ function renderHistorialAbonos() {
     monto.className = 'text-green-700 whitespace-nowrap'
     monto.textContent = `C$ ${grupo.monto.toFixed(2)}`
     cabecera.append(datos, monto)
-    tarjeta.appendChild(cabecera)
+    encabezado.appendChild(cabecera)
+    const accion = document.createElement('span')
+    accion.className = 'block mt-2 text-xs font-semibold text-primary'
+    accion.textContent = 'Ver distribución'
+    encabezado.appendChild(accion)
+    tarjeta.appendChild(encabezado)
+    tarjeta.addEventListener('toggle', () => {
+      accion.textContent = tarjeta.open ? 'Ocultar distribución' : 'Ver distribución'
+    })
+
+    const contenido = document.createElement('div')
+    contenido.className = 'mt-3 pt-3 border-t border-gray-200'
 
     const aplicaciones = document.createElement('div')
-    aplicaciones.className = 'mt-3 space-y-1 text-sm text-gray-600'
+    aplicaciones.className = 'space-y-1 text-sm text-gray-600'
     grupo.aplicaciones.forEach(parte => {
       const linea = document.createElement('p')
       linea.className = 'flex justify-between gap-3'
@@ -250,20 +263,21 @@ function renderHistorialAbonos() {
       linea.append(factura, importe)
       aplicaciones.appendChild(linea)
     })
-    tarjeta.appendChild(aplicaciones)
+    contenido.appendChild(aplicaciones)
     if (grupo.metodos.length > 1) {
       const metodos = document.createElement('p')
       metodos.className = 'mt-2 text-xs text-gray-500'
       metodos.textContent = grupo.metodos.map(item =>
         `${metodoPagoTexto(item)}: C$ ${item.monto.toFixed(2)}`).join(' · ')
-      tarjeta.appendChild(metodos)
+      contenido.appendChild(metodos)
     }
     const boton = document.createElement('button')
     boton.type = 'button'
     boton.dataset.comprobante = grupo.clave
     boton.className = 'mt-3 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline'
     boton.textContent = 'Descargar comprobante PDF'
-    tarjeta.appendChild(boton)
+    contenido.appendChild(boton)
+    tarjeta.appendChild(contenido)
     historialAbonosEl.appendChild(tarjeta)
   }
   verTodosAbonosEl.classList.toggle('hidden', gruposHistorial.length <= 6)
@@ -1066,8 +1080,8 @@ function actualizarVistaPreviaResumen() {
       <div class="grid grid-cols-2 gap-2">
         <span>Saldo inicial: <b>C$ ${resumen.saldoInicial.toFixed(2)}</b></span>
         <span>Compras: <b>C$ ${resumen.compras.toFixed(2)}</b></span>
-        <span>Pagos: <b>C$ ${resumen.pagos.toFixed(2)}</b></span>
-        <span>Saldo al cierre: <b>C$ ${resumen.saldoFinal.toFixed(2)}</b></span>
+        <span class="text-green-700">Abonos: <b>C$ ${resumen.pagos.toFixed(2)}</b></span>
+        <span>Restante: <b>C$ ${resumen.saldoFinal.toFixed(2)}</b></span>
       </div>
       <p class="mt-2 text-xs text-gray-500">${resumen.movimientos.length} movimientos${resumen.saldosAnteriores ? ` · C$ ${resumen.saldosAnteriores.toFixed(2)} de saldo anterior` : ''}</p>`
     errorResumenEl.classList.add('hidden')

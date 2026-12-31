@@ -21,8 +21,8 @@ test('un abono general se muestra como un pago con dos aplicaciones', () => {
 
 test('el historial reúne todos los abonos del día y suma por factura y método', () => {
   const facturasDia = [
-    { id: 'f1', numero: 1, tipo: 'credito', total: 700 },
-    { id: 'f2', numero: 2, tipo: 'credito', total: 800 }
+    { id: 'f1', numero: 1, fecha: '2026-04-01', tipo: 'credito', total: 700 },
+    { id: 'f2', numero: 2, fecha: '2026-04-01', tipo: 'credito', total: 800 }
   ]
   const abonosDia = [
     { id: 'a1', factura_id: 'f1', fecha: '2026-04-15', monto: 200,
@@ -39,6 +39,11 @@ test('el historial reúne todos los abonos del día y suma por factura y método
   assert.deepEqual(dias[0].aplicaciones.map(a => [a.numero, a.monto]), [[1, 700], [2, 800]])
   assert.deepEqual(dias[0].metodos.map(m => [m.metodo_pago, m.monto]),
     [['efectivo', 1000], ['transferencia', 500]])
+  const resumen = calcularCuentaCliente(facturasDia, abonosDia)
+  const lineasAbono = resumen.movimientos.filter(m => m.tipo === 'abono')
+  assert.equal(lineasAbono.length, 1)
+  assert.equal(lineasAbono[0].monto, -1500)
+  assert.equal(resumen.saldoFinal, 0)
 })
 
 test('una parte de un abono editada a otro día aparece en la fecha correcta', () => {

@@ -62,6 +62,9 @@ button:focus-visible, a:focus-visible {
 .ui-select-option:disabled { color: #9ca3af; cursor: not-allowed; }
 #modalNuevaSubcategoria:has(.ui-select-list:not([hidden])) > div { min-height: 31rem; }
 #opcionesEstadoPDF label:has(input:checked) { border-color: #E13C96; background: #fff3fa; color: #a42c70; font-weight: 600; }
+#historialAbonos summary { list-style: none; }
+#historialAbonos summary::-webkit-details-marker { display: none; }
+#historialAbonos details[open] { background: #fff; border-color: #f4a5cf; }
 @media (min-width: 640px) {
   .ui-select-compact { width: 220px; flex: 0 0 auto; }
 }

@@ -66,7 +66,7 @@
       <button id="abrirResumenMovimientos" type="button"
         class="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white border border-primary/30 text-primary shadow font-semibold text-sm">
         <i data-lucide="book-open" class="w-4 h-4"></i>
-        Resumen de compras y pagos
+        Resumen de compras y abonos
       </button>
     </div>
   </div>
@@ -88,7 +88,7 @@
     </div>
 
     <div class="bg-white p-4 rounded-xl shadow">
-      <p class="text-sm text-gray-500">Pagos registrados</p>
+      <p class="text-sm text-gray-500">Abonos registrados</p>
       <p id="totalPagado"
         class="text-xl font-bold text-green-600">
         C$  0.00
@@ -96,7 +96,7 @@
     </div>
 
     <div class="bg-white p-4 rounded-xl shadow">
-      <p class="text-sm text-gray-500">Debe</p>
+      <p class="text-sm text-gray-500">Saldo pendiente</p>
       <p id="totalDebe"
         class="text-xl font-bold text-red-600">
         C$  0.00
@@ -202,8 +202,8 @@
 
 <div id="modalResumenMovimientos" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="tituloResumenMovimientos">
   <div class="bg-white w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl shadow-xl p-5 sm:p-6">
-    <h3 id="tituloResumenMovimientos" class="text-lg font-semibold mb-1">Compras y pagos del cliente</h3>
-    <p class="text-sm text-gray-500 mb-4">Como un cuaderno: muestra cada compra, cada pago y el saldo después de cada movimiento.</p>
+    <h3 id="tituloResumenMovimientos" class="text-lg font-semibold mb-1">Compras y abonos del cliente</h3>
+    <p class="text-sm text-gray-500 mb-4">Como un cuaderno: muestra cada compra, los abonos de cada fecha y lo que queda pendiente.</p>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div><label for="resumenDesde" class="block text-sm font-medium mb-1">Desde</label><select id="resumenDesde" data-search="always" class="w-full"></select></div>
       <div><label for="resumenHasta" class="block text-sm font-medium mb-1">Hasta</label><select id="resumenHasta" data-search="always" class="w-full"></select></div>

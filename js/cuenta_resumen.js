@@ -85,6 +85,7 @@ export function calcularCuentaCliente(facturas, abonos, opciones = {}) {
   const { incluirContado = true, desde = '', hasta = '9999-12-31' } = opciones
   const elegidas = facturas.filter(f => incluirContado || f.tipo === 'credito')
   const grupos = agruparAbonos(elegidas, abonos)
+  const diasAbonos = agruparAbonosPorFecha(elegidas, abonos)
   const movimientos = []
 
   for (const factura of elegidas) {
@@ -101,16 +102,11 @@ export function calcularCuentaCliente(facturas, abonos, opciones = {}) {
     }
   }
 
-  for (const grupo of grupos) {
-    for (const fecha of grupo.fechas) {
-      if (!fecha) continue
-      const aplicaciones = grupo.aplicaciones.filter(parte => parte.fecha === fecha)
-      movimientos.push({
-        fecha, tipo: 'abono',
-        montoCent: -aplicaciones.reduce((suma, parte) => suma + centavos(parte.monto), 0),
-        orden: 3, grupo: { ...grupo, aplicaciones }
-      })
-    }
+  for (const dia of diasAbonos) {
+    movimientos.push({
+      fecha: dia.fecha, tipo: 'abono', montoCent: -centavos(dia.monto),
+      orden: 3, grupo: dia
+    })
   }
 
   movimientos.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.orden - b.orden ||
@@ -140,6 +136,6 @@ export function calcularCuentaCliente(facturas, abonos, opciones = {}) {
   return {
     saldoInicial: importe(saldoInicialCent), compras: importe(comprasCent),
     saldosAnteriores: importe(saldosAnterioresCent), pagos: importe(pagosCent),
-    saldoFinal: importe(saldoCent), movimientos: periodo, grupos
+    saldoFinal: importe(saldoCent), movimientos: periodo, grupos, diasAbonos
   }
 }
