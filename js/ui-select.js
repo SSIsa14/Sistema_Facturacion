@@ -2,6 +2,8 @@
 const controles = new Set()
 
 function mejorarSelect(select) {
+  // Flatpickr administra su propio selector de mes y necesita conservar su estructura.
+  if (select.closest('.flatpickr-calendar')) return
   if (select.dataset.uiSelect === 'off') return
   if (select.dataset.uiSelect === 'listo') return
   select.dataset.uiSelect = 'listo'
