@@ -107,17 +107,24 @@
 
 
 
-  <section class="bg-white rounded-2xl shadow p-4 sm:p-5 mb-8" aria-labelledby="tituloHistorialAbonos">
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-      <div>
-        <h3 id="tituloHistorialAbonos" class="text-lg font-semibold">Historial de abonos</h3>
-        <p class="text-sm text-gray-500">Cada fecha muestra el total abonado y cómo se distribuyó entre las facturas.</p>
+  <details id="seccionHistorialAbonos" open class="bg-white rounded-2xl shadow p-4 sm:p-5 mb-8" aria-labelledby="tituloHistorialAbonos">
+    <summary class="cursor-pointer rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h3 id="tituloHistorialAbonos" class="text-lg font-semibold">Historial de abonos</h3>
+          <p class="text-sm text-gray-500">Cada fecha muestra el total abonado y cómo se distribuyó entre las facturas.</p>
+          <span id="contadorHistorialAbonos" class="block mt-2 text-sm text-gray-500"></span>
+        </div>
+        <span class="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-pink-50 text-primary" aria-hidden="true">
+          <svg class="historial-toggle-icon w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
       </div>
-      <span id="contadorHistorialAbonos" class="text-sm text-gray-500"></span>
+    </summary>
+    <div class="pt-4">
+      <div id="historialAbonos" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
+      <button id="verTodosAbonos" type="button" class="hidden mt-4 w-full sm:w-auto px-4 py-2 rounded-xl border border-primary/30 text-primary text-sm font-semibold">Ver todos los abonos</button>
     </div>
-    <div id="historialAbonos" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
-    <button id="verTodosAbonos" type="button" class="hidden mt-4 w-full sm:w-auto px-4 py-2 rounded-xl border border-primary/30 text-primary text-sm font-semibold">Ver todos los abonos</button>
-  </section>
+  </details>
 
   <!-- =============================
       FILTROS PRO
