@@ -62,6 +62,8 @@ button:focus-visible, a:focus-visible {
 .ui-select-option:disabled { color: #9ca3af; cursor: not-allowed; }
 #modalNuevaSubcategoria:has(.ui-select-list:not([hidden])) > div { min-height: 31rem; }
 #opcionesEstadoPDF label:has(input:checked) { border-color: #E13C96; background: #fff3fa; color: #a42c70; font-weight: 600; }
+#listaFacturasEstadoPDF label:has(input:checked) { border-color: #E13C96; background: #fff; }
+#listaFacturasEstadoPDF label[hidden] { display: none; }
 #seccionHistorialAbonos > summary { list-style: none; }
 #seccionHistorialAbonos > summary::-webkit-details-marker { display: none; }
 #seccionHistorialAbonos .historial-toggle-icon { transition: transform .2s ease; }

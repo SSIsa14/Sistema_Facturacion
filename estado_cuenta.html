@@ -189,7 +189,7 @@
 </main>
 
 <div id="modalOpcionesEstadoPDF" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="tituloOpcionesEstadoPDF">
-  <div class="bg-white w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl shadow-xl p-5 sm:p-6">
+  <div class="bg-white w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl shadow-xl p-5 sm:p-6">
     <h3 id="tituloOpcionesEstadoPDF" class="text-lg font-semibold mb-1">Estado de cuenta</h3>
     <p class="text-sm text-gray-500 mb-4">Elige qué facturas incluir en el PDF.</p>
     <fieldset id="opcionesEstadoPDF" class="space-y-2">
@@ -198,7 +198,18 @@
       <label class="flex items-center gap-3 border rounded-xl p-3 cursor-pointer"><input type="radio" name="alcanceEstadoPDF" value="pendientes" class="accent-pink-600"><span>Solo pendientes</span></label>
       <label class="flex items-center gap-3 border rounded-xl p-3 cursor-pointer"><input type="radio" name="alcanceEstadoPDF" value="pendientes_abonadas" class="accent-pink-600"><span>Pendientes y abonadas</span></label>
       <label class="flex items-center gap-3 border rounded-xl p-3 cursor-pointer"><input type="radio" name="alcanceEstadoPDF" value="abonadas" class="accent-pink-600"><span>Solo abonadas</span></label>
+      <label class="flex items-center gap-3 border rounded-xl p-3 cursor-pointer"><input type="radio" name="alcanceEstadoPDF" value="seleccionadas" class="accent-pink-600"><span>Elegir facturas</span></label>
     </fieldset>
+    <div id="seleccionFacturasEstadoPDF" class="hidden mt-4 rounded-xl border border-pink-100 bg-pink-50/50 p-3">
+      <label for="buscarFacturaEstadoPDF" class="block text-sm font-medium mb-2">Buscar factura</label>
+      <input id="buscarFacturaEstadoPDF" type="search" placeholder="Número, fecha o estado" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40">
+      <div class="flex flex-wrap gap-3 my-3 text-sm font-semibold text-primary">
+        <button id="seleccionarFacturasEstadoPDF" type="button" class="hover:underline">Seleccionar visibles</button>
+        <button id="quitarFacturasEstadoPDF" type="button" class="hover:underline">Quitar visibles</button>
+      </div>
+      <div id="listaFacturasEstadoPDF" class="max-h-56 overflow-y-auto space-y-2" role="group" aria-label="Facturas para incluir"></div>
+      <p id="sinFacturasEstadoPDF" class="hidden text-sm text-gray-500 py-2">No hay facturas que coincidan.</p>
+    </div>
     <p id="conteoEstadoPDF" class="text-sm text-gray-500 mt-4" aria-live="polite"></p>
     <div class="sticky bottom-0 flex justify-end gap-2 bg-white border-t mt-4 pt-4">
       <button id="cancelarEstadoPDF" type="button" class="px-4 py-2 rounded-xl border">Cancelar</button>

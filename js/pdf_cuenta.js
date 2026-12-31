@@ -40,6 +40,10 @@ export function htmlResumenMovimientos(cliente, resumen, detalles, desde, hasta)
   }
   const tituloPeriodo = desde
     ? `${fmtFecha(desde)} al ${fmtFecha(hasta)}` : `Hasta el ${fmtFecha(hasta)}`
+  const totales = [
+    ...(resumen.saldoInicial > 0 ? [['Saldo pendiente al mes', resumen.saldoInicial]] : []),
+    ['Abonos', resumen.pagos], ['Saldo pendiente', resumen.saldoFinal]
+  ]
   const tablaMeses = [...meses].map(([mes, movimientos]) => {
     const [anio, numeroMes] = mes.split('-').map(Number)
     const nombreMes = new Intl.DateTimeFormat('es-NI', { month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -74,11 +78,8 @@ export function htmlResumenMovimientos(cliente, resumen, detalles, desde, hasta)
         <div style="text-align:right;"><div style="font-size:20px; font-weight:bold; color:#e13c96;">Compras y abonos</div><div>${escapar(tituloPeriodo)}</div></div>
       </div>
       <div class="pdf-keep" style="margin-bottom:12px;"><b>Cliente:</b> ${escapar(cliente?.nombre || '')}</div>
-      <div class="pdf-keep" style="display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:8px;">
-        ${[
-          ['Saldo inicial', resumen.saldoInicial], ['Compras', resumen.compras],
-          ['Abonos', resumen.pagos], ['Saldo pendiente', resumen.saldoFinal]
-        ].map(([etiqueta, valor]) => `<div style="background:#f7f7f7; border-radius:7px; padding:8px 5px; text-align:center;"><div style="font-size:10px; color:#777;">${etiqueta}</div><b style="font-size:12px; color:${etiqueta === 'Saldo pendiente' ? '#c02b4e' : etiqueta === 'Abonos' ? '#20803a' : '#333'};">${dinero(valor)}</b></div>`).join('')}
+      <div class="pdf-keep" style="display:flex; gap:7px; margin-bottom:8px;">
+        ${totales.map(([etiqueta, valor]) => `<div style="flex:1; min-width:0; background:#f7f7f7; border-radius:7px; padding:8px 5px; text-align:center;"><div style="font-size:10px; color:#777;">${etiqueta}</div><b style="font-size:12px; color:${etiqueta === 'Saldo pendiente' ? '#c02b4e' : etiqueta === 'Abonos' ? '#20803a' : '#333'};">${dinero(valor)}</b></div>`).join('')}
       </div>
       ${resumen.saldosAnteriores > 0 ? `<p style="font-size:11px; color:#666;">Además de las compras, hay ${dinero(resumen.saldosAnteriores)} de saldo anterior no registrado. Se muestra como movimiento separado.</p>` : ''}
       ${tablaMeses || '<p style="padding:20px 0; color:#666;">No hay movimientos en este período.</p>'}

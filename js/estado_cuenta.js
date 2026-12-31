@@ -936,13 +936,21 @@ window.descargarFacturaCompleta = async (facturaId) => {
 const btnEstadoCuentaPDF = document.getElementById('descargarEstadoCuentaPDF')
 const modalEstadoPDF = document.getElementById('modalOpcionesEstadoPDF')
 const generarEstadoBtn = document.getElementById('generarEstadoPDF')
+const panelFacturasEstadoPDF = document.getElementById('seleccionFacturasEstadoPDF')
+const listaFacturasEstadoPDF = document.getElementById('listaFacturasEstadoPDF')
+const buscarFacturaEstadoPDF = document.getElementById('buscarFacturaEstadoPDF')
 const etiquetasEstadoPDF = {
   todas: 'Todas las facturas', pendientes: 'Solo pendientes',
-  pendientes_abonadas: 'Pendientes y abonadas', abonadas: 'Solo abonadas'
+  pendientes_abonadas: 'Pendientes y abonadas', abonadas: 'Solo abonadas',
+  seleccionadas: 'Facturas seleccionadas'
 }
 
 function facturasEstadoSeleccionadas() {
   const alcance = document.querySelector('input[name="alcanceEstadoPDF"]:checked')?.value || 'todas'
+  if (alcance === 'seleccionadas') {
+    const ids = new Set([...listaFacturasEstadoPDF.querySelectorAll('input:checked')].map(input => input.value))
+    return { alcance, lista: facturas.filter(f => ids.has(String(f.id))) }
+  }
   const estados = {
     todas: null, pendientes: ['pendiente'],
     pendientes_abonadas: ['pendiente', 'abonado'], abonadas: ['abonado']
@@ -950,8 +958,47 @@ function facturasEstadoSeleccionadas() {
   return { alcance, lista: estados ? facturas.filter(f => estados.includes(f.estado)) : [...facturas] }
 }
 
+function filtrarListaFacturasEstadoPDF() {
+  const busqueda = buscarFacturaEstadoPDF.value.trim().toLocaleLowerCase('es')
+  let visibles = 0
+  listaFacturasEstadoPDF.querySelectorAll('label').forEach(etiqueta => {
+    etiqueta.hidden = !etiqueta.dataset.busqueda.includes(busqueda)
+    if (!etiqueta.hidden) visibles++
+  })
+  document.getElementById('sinFacturasEstadoPDF').classList.toggle('hidden', visibles > 0)
+}
+
+function poblarFacturasEstadoPDF() {
+  const elegidas = new Set([...listaFacturasEstadoPDF.querySelectorAll('input:checked')].map(input => input.value))
+  const ordenadas = [...facturas].sort((a, b) =>
+    fechaLocal(b.fecha).localeCompare(fechaLocal(a.fecha)) || Number(b.numero) - Number(a.numero))
+  listaFacturasEstadoPDF.replaceChildren(...ordenadas.map(factura => {
+    const etiqueta = document.createElement('label')
+    etiqueta.className = 'flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 cursor-pointer text-sm'
+    etiqueta.dataset.busqueda = `${factura.numero} ${fechaLocal(factura.fecha)} ${fmtFecha(factura.fecha)} ${factura.estado}`.toLocaleLowerCase('es')
+    const casilla = document.createElement('input')
+    casilla.type = 'checkbox'
+    casilla.value = String(factura.id)
+    casilla.checked = elegidas.has(casilla.value)
+    casilla.className = 'w-4 h-4 shrink-0 accent-pink-600'
+    const datos = document.createElement('span')
+    datos.className = 'min-w-0 flex-1'
+    const titulo = document.createElement('span')
+    titulo.className = 'block font-semibold text-gray-800'
+    titulo.textContent = `Factura #${factura.numero} · ${fmtFecha(factura.fecha)}`
+    const detalle = document.createElement('span')
+    detalle.className = 'block text-xs text-gray-500'
+    detalle.textContent = `C$ ${Number(factura.total).toFixed(2)} · ${factura.estado}`
+    datos.append(titulo, detalle)
+    etiqueta.append(casilla, datos)
+    return etiqueta
+  }))
+  filtrarListaFacturasEstadoPDF()
+}
+
 function actualizarConteoEstadoPDF() {
-  const { lista } = facturasEstadoSeleccionadas()
+  const { alcance, lista } = facturasEstadoSeleccionadas()
+  panelFacturasEstadoPDF.classList.toggle('hidden', alcance !== 'seleccionadas')
   document.getElementById('conteoEstadoPDF').textContent =
     `${lista.length} factura${lista.length === 1 ? '' : 's'} en el PDF`
   generarEstadoBtn.disabled = !lista.length
@@ -959,11 +1006,21 @@ function actualizarConteoEstadoPDF() {
 
 btnEstadoCuentaPDF.onclick = () => {
   if (!facturas.length) return alert('Este cliente no tiene facturas')
+  buscarFacturaEstadoPDF.value = ''
+  poblarFacturasEstadoPDF()
   actualizarConteoEstadoPDF()
   modalEstadoPDF.classList.remove('hidden')
   modalEstadoPDF.classList.add('flex')
 }
 document.getElementById('opcionesEstadoPDF').addEventListener('change', actualizarConteoEstadoPDF)
+listaFacturasEstadoPDF.addEventListener('change', actualizarConteoEstadoPDF)
+buscarFacturaEstadoPDF.addEventListener('input', filtrarListaFacturasEstadoPDF)
+function cambiarFacturasVisiblesEstadoPDF(seleccionar) {
+  listaFacturasEstadoPDF.querySelectorAll('label:not([hidden]) input').forEach(input => { input.checked = seleccionar })
+  actualizarConteoEstadoPDF()
+}
+document.getElementById('seleccionarFacturasEstadoPDF').onclick = () => cambiarFacturasVisiblesEstadoPDF(true)
+document.getElementById('quitarFacturasEstadoPDF').onclick = () => cambiarFacturasVisiblesEstadoPDF(false)
 document.getElementById('cancelarEstadoPDF').onclick = () => {
   modalEstadoPDF.classList.add('hidden')
   modalEstadoPDF.classList.remove('flex')
@@ -1077,10 +1134,9 @@ function actualizarVistaPreviaResumen() {
     const resumen = calcularCuentaCliente(facturas, abonos, { desde, hasta })
     document.getElementById('vistaPreviaResumen').innerHTML = `
       <div class="grid grid-cols-2 gap-2">
-        <span>Saldo inicial: <b>C$ ${resumen.saldoInicial.toFixed(2)}</b></span>
-        <span>Compras: <b>C$ ${resumen.compras.toFixed(2)}</b></span>
+        ${resumen.saldoInicial > 0 ? `<span>Saldo pendiente al mes: <b>C$ ${resumen.saldoInicial.toFixed(2)}</b></span>` : ''}
         <span class="text-green-700">Abonos: <b>C$ ${resumen.pagos.toFixed(2)}</b></span>
-        <span>Restante: <b>C$ ${resumen.saldoFinal.toFixed(2)}</b></span>
+        <span>Saldo pendiente: <b>C$ ${resumen.saldoFinal.toFixed(2)}</b></span>
       </div>
       <p class="mt-2 text-xs text-gray-500">${resumen.movimientos.length} movimientos${resumen.saldosAnteriores ? ` · C$ ${resumen.saldosAnteriores.toFixed(2)} de saldo anterior` : ''}</p>`
     errorResumenEl.classList.add('hidden')
