@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { agruparAbonos, calcularCuentaCliente } from '../js/cuenta_resumen.js'
+import { agruparAbonos, agruparAbonosPorFecha, calcularCuentaCliente } from '../js/cuenta_resumen.js'
 
 const facturas = [
   { id: 'f2', numero: 2, fecha: '2026-02-05', total: 800, saldo_anterior: 0, tipo: 'credito' },
@@ -17,6 +17,34 @@ test('un abono general se muestra como un pago con dos aplicaciones', () => {
   assert.equal(grupos.length, 1)
   assert.equal(grupos[0].monto, 1000)
   assert.deepEqual(grupos[0].aplicaciones.map(a => [a.numero, a.monto]), [[1, 200], [2, 800]])
+})
+
+test('el historial reúne todos los abonos del día y suma por factura y método', () => {
+  const facturasDia = [
+    { id: 'f1', numero: 1, tipo: 'credito', total: 700 },
+    { id: 'f2', numero: 2, tipo: 'credito', total: 800 }
+  ]
+  const abonosDia = [
+    { id: 'a1', factura_id: 'f1', fecha: '2026-04-15', monto: 200,
+      pago_grupo_id: 'g1', metodo_pago: 'efectivo' },
+    { id: 'a2', factura_id: 'f2', fecha: '2026-04-15', monto: 800,
+      pago_grupo_id: 'g1', metodo_pago: 'efectivo' },
+    { id: 'a3', factura_id: 'f1', fecha: '2026-04-15', monto: 500,
+      metodo_pago: 'transferencia', banco_transferencia: 'BAC' }
+  ]
+  const dias = agruparAbonosPorFecha(facturasDia, abonosDia)
+  assert.equal(dias.length, 1)
+  assert.equal(dias[0].fecha, '2026-04-15')
+  assert.equal(dias[0].monto, 1500)
+  assert.deepEqual(dias[0].aplicaciones.map(a => [a.numero, a.monto]), [[1, 700], [2, 800]])
+  assert.deepEqual(dias[0].metodos.map(m => [m.metodo_pago, m.monto]),
+    [['efectivo', 1000], ['transferencia', 500]])
+})
+
+test('una parte de un abono editada a otro día aparece en la fecha correcta', () => {
+  const dias = agruparAbonosPorFecha(facturas, [abonos[0], { ...abonos[1], fecha: '2026-02-21' }])
+  assert.deepEqual(dias.map(dia => [dia.fecha, dia.monto]),
+    [['2026-02-21', 200], ['2026-02-20', 800]])
 })
 
 test('el cuaderno arrastra el saldo previo y liquida las compras de contado', () => {

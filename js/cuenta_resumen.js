@@ -39,6 +39,48 @@ export function agruparAbonos(facturas, abonos) {
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.clave.localeCompare(a.clave))
 }
 
+// El historial para clientes es por día, aunque se hayan hecho varios pagos
+// independientes o un abono general repartido entre facturas ese mismo día.
+export function agruparAbonosPorFecha(facturas, abonos) {
+  const porFactura = new Map(facturas.map(f => [String(f.id), f]))
+  const dias = new Map()
+  for (const abono of abonos) {
+    const factura = porFactura.get(String(abono.factura_id))
+    const fecha = fechaLocal(abono.fecha)
+    if (!factura || !fecha) continue
+    if (!dias.has(fecha)) {
+      dias.set(fecha, { fecha, clave: `fecha:${fecha}`, montoCent: 0,
+        porFactura: new Map(), porMetodo: new Map() })
+    }
+    const dia = dias.get(fecha)
+    const montoCent = centavos(abono.monto)
+    dia.montoCent += montoCent
+    const facturaId = String(factura.id)
+    if (!dia.porFactura.has(facturaId)) {
+      dia.porFactura.set(facturaId, { factura_id: factura.id, numero: factura.numero, montoCent: 0 })
+    }
+    dia.porFactura.get(facturaId).montoCent += montoCent
+    const metodo = abono.metodo_pago || null
+    const banco = abono.banco_transferencia || null
+    const claveMetodo = `${metodo || 'sin-dato'}:${banco || ''}`
+    if (!dia.porMetodo.has(claveMetodo)) {
+      dia.porMetodo.set(claveMetodo, { metodo_pago: metodo, banco_transferencia: banco, montoCent: 0 })
+    }
+    dia.porMetodo.get(claveMetodo).montoCent += montoCent
+  }
+
+  return [...dias.values()].map(dia => ({
+    fecha: dia.fecha, clave: dia.clave, monto: importe(dia.montoCent),
+    aplicaciones: [...dia.porFactura.values()]
+      .sort((a, b) => Number(a.numero) - Number(b.numero) ||
+        String(a.factura_id).localeCompare(String(b.factura_id)))
+      .map(parte => ({ ...parte, fecha: dia.fecha, monto: importe(parte.montoCent) })),
+    metodos: [...dia.porMetodo.values()].map(metodo => ({
+      ...metodo, monto: importe(metodo.montoCent)
+    }))
+  })).sort((a, b) => b.fecha.localeCompare(a.fecha))
+}
+
 export function calcularCuentaCliente(facturas, abonos, opciones = {}) {
   const { incluirContado = true, desde = '', hasta = '9999-12-31' } = opciones
   const elegidas = facturas.filter(f => incluirContado || f.tipo === 'credito')

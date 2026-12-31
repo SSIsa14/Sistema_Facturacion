@@ -3,7 +3,7 @@ import { pdfHoja, pdfEncabezado, pdfCliente, pdfCajas, pdfTablaSimple, pdfGracia
 import { abrirDetalleFactura } from './factura_detalle.js'
 import { fechaLocal } from './finanzas_analytics.js'
 import { metodoPagoTexto, montarSelectorMetodoPago, planificarAbonoGeneral, registrarPago, validarMetodoPago } from './pagos.js'
-import { agruparAbonos, calcularCuentaCliente } from './cuenta_resumen.js'
+import { agruparAbonosPorFecha, calcularCuentaCliente } from './cuenta_resumen.js'
 import { cargarDatosCuentaCliente, cargarProductosFacturas } from './cuenta_datos.js'
 import { descargarResumenMovimientos } from './pdf_cuenta.js'
 
@@ -206,9 +206,9 @@ let gruposHistorial = []
 let historialExpandido = false
 
 function renderHistorialAbonos() {
-  gruposHistorial = agruparAbonos(facturas, abonos)
+  gruposHistorial = agruparAbonosPorFecha(facturas, abonos)
   document.getElementById('contadorHistorialAbonos').textContent =
-    `${gruposHistorial.length} pago${gruposHistorial.length === 1 ? '' : 's'}`
+    `${gruposHistorial.length} día${gruposHistorial.length === 1 ? '' : 's'} con abonos`
   historialAbonosEl.replaceChildren()
   if (!gruposHistorial.length) {
     const vacio = document.createElement('p')
@@ -224,12 +224,12 @@ function renderHistorialAbonos() {
     const datos = document.createElement('div')
     const fecha = document.createElement('p')
     fecha.className = 'font-semibold text-gray-800'
-    fecha.textContent = grupo.fechas.length > 1
-      ? `Abono entre ${fmtFecha(grupo.fechas[0])} y ${fmtFecha(grupo.fechas.at(-1))}`
-      : `Abono del ${fmtFecha(grupo.fecha)}`
+    fecha.textContent = `Abonos del ${fmtFecha(grupo.fecha)}`
     const metodo = document.createElement('p')
     metodo.className = 'text-sm text-gray-500'
-    metodo.textContent = metodoPagoTexto(grupo)
+    metodo.textContent = grupo.metodos.length === 1
+      ? metodoPagoTexto(grupo.metodos[0])
+      : `${grupo.metodos.length} métodos de pago`
     datos.append(fecha, metodo)
     const monto = document.createElement('strong')
     monto.className = 'text-green-700 whitespace-nowrap'
@@ -243,7 +243,7 @@ function renderHistorialAbonos() {
       const linea = document.createElement('p')
       linea.className = 'flex justify-between gap-3'
       const factura = document.createElement('span')
-      factura.textContent = `Factura #${parte.numero}${grupo.fechas.length > 1 ? ` · ${fmtFecha(parte.fecha)}` : ''}`
+      factura.textContent = `Factura #${parte.numero}`
       const importe = document.createElement('span')
       importe.className = 'whitespace-nowrap'
       importe.textContent = `C$ ${parte.monto.toFixed(2)}`
@@ -251,6 +251,13 @@ function renderHistorialAbonos() {
       aplicaciones.appendChild(linea)
     })
     tarjeta.appendChild(aplicaciones)
+    if (grupo.metodos.length > 1) {
+      const metodos = document.createElement('p')
+      metodos.className = 'mt-2 text-xs text-gray-500'
+      metodos.textContent = grupo.metodos.map(item =>
+        `${metodoPagoTexto(item)}: C$ ${item.monto.toFixed(2)}`).join(' · ')
+      tarjeta.appendChild(metodos)
+    }
     const boton = document.createElement('button')
     boton.type = 'button'
     boton.dataset.comprobante = grupo.clave
@@ -275,16 +282,7 @@ historialAbonosEl.addEventListener('click', async evento => {
   if (!grupo) return
   boton.disabled = true
   try {
-    if (grupo.grupoId) {
-      await generarAbonoGeneralPDF({
-        grupo_id: grupo.grupoId, monto: grupo.monto, aplicaciones: grupo.aplicaciones
-      })
-    } else {
-      const parte = grupo.aplicaciones[0]
-      const factura = facturas.find(f => String(f.id) === String(parte.factura_id))
-      const abono = abonos.find(a => String(a.id) === String(parte.id))
-      await generarAbonoPDF({ factura, clienteNombre: clienteActual?.nombre, ultimoAbono: abono })
-    }
+    await generarAbonoGeneralPDF(grupo)
   } catch (error) {
     alert(error.message || 'No se pudo descargar el comprobante')
   } finally {
@@ -706,11 +704,16 @@ async function generarAbonoGeneralPDF(pago) {
   const etiquetaFecha = fechas.length > 1
     ? `${fmtFecha(fechas[0])} al ${fmtFecha(fechas.at(-1))}`
     : fmtFecha(fechas[0])
-  const metodo = metodoPagoTexto(aplicaciones[0])
+  const metodos = pago.metodos || (aplicaciones[0] ? [{ ...aplicaciones[0], monto: pago.monto }] : [])
   const html = pdfHoja(`
     ${pdfEncabezado('Comprobante de Abono', [etiquetaFecha, `Aplicado a ${aplicaciones.length} factura(s)`])}
     ${pdfCliente(clienteActual)}
-    <div style="margin-bottom:6px;"><span style="color:#777;">Método de pago:</span> <b>${metodo}</b></div>
+    ${metodos.length === 1
+      ? `<div style="margin-bottom:6px;"><span style="color:#777;">Método de pago:</span> <b>${metodoPagoTexto(metodos[0])}</b></div>`
+      : `<div style="margin-bottom:6px;">${pdfTablaSimple(
+        [['Método de pago', 'left'], ['Monto', 'right']],
+        metodos.map(metodo => [metodoPagoTexto(metodo), `C$ ${Number(metodo.monto).toFixed(2)}`])
+      )}</div>`}
     ${pdfTablaSimple(
       fechas.length > 1
         ? [['Factura', 'left'], ['Fecha', 'left'], ['Abonado', 'right']]
@@ -722,7 +725,8 @@ async function generarAbonoGeneralPDF(pago) {
     <div style="margin-top:7px;">${pdfCajas([{ label: 'Total abonado', valor: pago.monto, color: 'green' }])}</div>
     ${pdfGracias()}
   `)
-  await descargarPDF(html, `abono_${String(pago.grupo_id).slice(0, 8)}.pdf`)
+  const nombre = pago.fecha ? `abonos_${pago.fecha}` : `abono_${String(pago.grupo_id).slice(0, 8)}`
+  await descargarPDF(html, `${nombre}.pdf`)
 }
 
 async function generarAbonoPDF({ factura, clienteNombre, ultimoAbono }) {
