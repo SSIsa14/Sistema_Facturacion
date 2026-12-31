@@ -33,6 +33,7 @@ export function htmlResumenMovimientos(cliente, resumen, detalles, desde, hasta)
     detallesPorFactura.get(id).push(detalle)
   }
   const meses = new Map()
+  if (resumen.saldoInicial > 0 && desde) meses.set(desde.slice(0, 7), [])
   for (const movimiento of resumen.movimientos) {
     const mes = movimiento.fecha.slice(0, 7)
     if (!meses.has(mes)) meses.set(mes, [])
@@ -40,11 +41,9 @@ export function htmlResumenMovimientos(cliente, resumen, detalles, desde, hasta)
   }
   const tituloPeriodo = desde
     ? `${fmtFecha(desde)} al ${fmtFecha(hasta)}` : `Hasta el ${fmtFecha(hasta)}`
-  const totales = [
-    ...(resumen.saldoInicial > 0 ? [['Saldo pendiente al mes', resumen.saldoInicial]] : []),
-    ['Abonos', resumen.pagos], ['Saldo pendiente', resumen.saldoFinal]
-  ]
-  const tablaMeses = [...meses].map(([mes, movimientos]) => {
+  if (!meses.size) meses.set((desde || hasta).slice(0, 7), [])
+  const periodos = [...meses]
+  const tablaMeses = periodos.map(([mes, movimientos], indice) => {
     const [anio, numeroMes] = mes.split('-').map(Number)
     const nombreMes = new Intl.DateTimeFormat('es-NI', { month: 'long', year: 'numeric', timeZone: 'UTC' })
       .format(new Date(Date.UTC(anio, numeroMes - 1, 1)))
@@ -57,16 +56,27 @@ export function htmlResumenMovimientos(cliente, resumen, detalles, desde, hasta)
             <th style="width:42%; text-align:left; padding:7px 5px;">Movimiento</th>
             <th style="width:15%; text-align:right; padding:7px 5px;">Compra</th>
             <th style="width:15%; text-align:right; padding:7px 5px; color:#20803a;">Abono</th>
-            <th style="width:15%; text-align:right; padding:7px 5px;">Saldo</th>
+            <th style="width:15%; text-align:right; padding:7px 5px;">Saldo pendiente</th>
           </tr></thead>
-          <tbody>${movimientos.map(movimiento => `
+          <tbody>
+            ${indice === 0 && resumen.saldoInicial > 0 ? `
+              <tr class="pdf-keep" style="background:#fdf0f7; border-bottom:1px solid #e8e8e8;">
+                <td style="padding:7px 5px;">${fmtFecha(desde)}</td>
+                <td style="padding:7px 5px; font-weight:bold;">Saldo pendiente al mes</td>
+                <td style="padding:7px 5px; text-align:right;">—</td>
+                <td style="padding:7px 5px; text-align:right;">—</td>
+                <td style="padding:7px 5px; text-align:right; font-weight:bold; white-space:nowrap;">${dinero(resumen.saldoInicial)}</td>
+              </tr>` : ''}
+            ${!resumen.movimientos.length && resumen.saldoInicial <= 0 ? '<tr><td colspan="5" style="padding:12px 5px; color:#666;">No hay movimientos en este período.</td></tr>' : ''}
+            ${movimientos.map(movimiento => `
             <tr style="page-break-inside:avoid; border-bottom:1px solid #e8e8e8;">
               <td style="padding:7px 5px; vertical-align:top;">${fmtFecha(movimiento.fecha)}</td>
               <td style="padding:7px 5px; vertical-align:top; overflow-wrap:anywhere; ${movimiento.monto < 0 ? 'color:#20803a;' : ''}">${descripcionMovimiento(movimiento, detallesPorFactura)}</td>
               <td style="padding:7px 5px; text-align:right; vertical-align:top; white-space:nowrap;">${movimiento.monto > 0 ? dinero(movimiento.monto) : '—'}</td>
               <td style="padding:7px 5px; text-align:right; vertical-align:top; white-space:nowrap; color:#20803a;">${movimiento.monto < 0 ? dinero(-movimiento.monto) : '—'}</td>
               <td style="padding:7px 5px; text-align:right; vertical-align:top; white-space:nowrap; font-weight:bold;">${dinero(movimiento.saldo)}</td>
-            </tr>`).join('')}</tbody>
+            </tr>`).join('')}
+          </tbody>
         </table>
       </section>`
   }).join('')
@@ -78,13 +88,17 @@ export function htmlResumenMovimientos(cliente, resumen, detalles, desde, hasta)
         <div style="text-align:right;"><div style="font-size:20px; font-weight:bold; color:#e13c96;">Compras y abonos</div><div>${escapar(tituloPeriodo)}</div></div>
       </div>
       <div class="pdf-keep" style="margin-bottom:12px;"><b>Cliente:</b> ${escapar(cliente?.nombre || '')}</div>
-      <div class="pdf-keep" style="display:flex; gap:7px; margin-bottom:8px;">
-        ${totales.map(([etiqueta, valor]) => `<div style="flex:1; min-width:0; background:#f7f7f7; border-radius:7px; padding:8px 5px; text-align:center;"><div style="font-size:10px; color:#777;">${etiqueta}</div><b style="font-size:12px; color:${etiqueta === 'Saldo pendiente' ? '#c02b4e' : etiqueta === 'Abonos' ? '#20803a' : '#333'};">${dinero(valor)}</b></div>`).join('')}
+      ${tablaMeses}
+      <div class="pdf-keep" style="display:flex; gap:8px; margin-top:10px;">
+        <div style="flex:1; min-width:0; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; border-radius:6px; background:#f7f7f7;">
+          <span style="font-size:10px; color:#777;">Total de abonos</span>
+          <b style="font-size:11px; color:#20803a; white-space:nowrap;">${dinero(resumen.pagos)}</b>
+        </div>
+        <div style="flex:1; min-width:0; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; border-radius:6px; background:#f7f7f7;">
+          <span style="font-size:10px; color:#777;">Saldo pendiente</span>
+          <b style="font-size:11px; color:#555; white-space:nowrap;">${dinero(resumen.saldoFinal)}</b>
+        </div>
       </div>
-      ${resumen.saldosAnteriores > 0 ? `<p style="font-size:11px; color:#666;">Además de las compras, hay ${dinero(resumen.saldosAnteriores)} de saldo anterior no registrado. Se muestra como movimiento separado.</p>` : ''}
-      ${tablaMeses || '<p style="padding:20px 0; color:#666;">No hay movimientos en este período.</p>'}
-      <div class="pdf-keep" style="display:flex; justify-content:flex-end; margin-top:18px; border-top:2px solid #e13c96; padding-top:9px; font-size:15px;"><b>Restante: ${dinero(resumen.saldoFinal)}</b></div>
-      <p style="font-size:10px; color:#888; margin-top:12px;">Resumen basado en facturas y abonos registrados. Las compras de contado incluyen su pago.</p>
     </div>`
 }
 
