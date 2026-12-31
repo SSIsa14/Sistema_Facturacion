@@ -3,6 +3,9 @@ import { pdfHoja, pdfEncabezado, pdfCliente, pdfCajas, pdfTablaSimple, pdfGracia
 import { abrirDetalleFactura } from './factura_detalle.js'
 import { fechaLocal } from './finanzas_analytics.js'
 import { metodoPagoTexto, montarSelectorMetodoPago, planificarAbonoGeneral, registrarPago, validarMetodoPago } from './pagos.js'
+import { agruparAbonos, calcularCuentaCliente } from './cuenta_resumen.js'
+import { cargarDatosCuentaCliente, cargarProductosFacturas } from './cuenta_datos.js'
+import { descargarResumenMovimientos } from './pdf_cuenta.js'
 
 // =============================
 // ELEMENTOS
@@ -153,26 +156,12 @@ async function cargarEstado() {
   clienteActual = cliente
   nombreCliente.textContent = `Cliente: ${cliente.nombre}`
 
-  facturas = []
-  for (let inicio = 0; ; inicio += 1000) {
-    const { data, error } = await supabase.from('facturas').select('*')
-      .eq('cliente_id', clienteId).order('numero', { ascending: false })
-      .range(inicio, inicio + 999)
-    if (error) throw error
-    facturas.push(...(data || []))
-    if (!data || data.length < 1000) break
-  }
-
-  abonos = []
-  for (let inicio = 0; ; inicio += 1000) {
-    const { data, error } = await supabase.from('abonos').select('*')
-      .order('id', { ascending: true }).range(inicio, inicio + 999)
-    if (error) throw error
-    abonos.push(...(data || []))
-    if (!data || data.length < 1000) break
-  }
+  const datosCuenta = await cargarDatosCuentaCliente(clienteId)
+  facturas = datosCuenta.facturas
+  abonos = datosCuenta.abonos
 
   calcularResumen()
+  renderHistorialAbonos()
   renderFacturas(facturas)
   botonAbonoGeneral.disabled = planificarAbonoGeneral(facturas, abonos).pendienteTotal <= 0
 }
@@ -187,11 +176,11 @@ function pagadoDeFactura(f) {
     .reduce((sum, a) => sum + Number(a.monto), 0)
 }
 
-function calcularTotales() {
+function calcularTotales(listaFacturas = facturas) {
   let totalFacturado = 0
   let totalPagado = 0
 
-  facturas.forEach(f => {
+  listaFacturas.forEach(f => {
     totalFacturado += Number(f.total)
     totalPagado += pagadoDeFactura(f)
   })
@@ -200,12 +189,108 @@ function calcularTotales() {
 }
 
 function calcularResumen() {
-  const { totalFacturado, totalPagado, debe } = calcularTotales()
-
-  totalFacturadoEl.textContent = `C$  ${totalFacturado.toFixed(2)}`
-  totalPagadoEl.textContent = `C$  ${totalPagado.toFixed(2)}`
-  totalDebeEl.textContent = `C$  ${debe.toFixed(2)}`
+  const resumen = calcularCuentaCliente(facturas, abonos)
+  totalFacturadoEl.textContent = `C$ ${resumen.compras.toFixed(2)}`
+  totalPagadoEl.textContent = `C$ ${resumen.pagos.toFixed(2)}`
+  totalDebeEl.textContent = `C$ ${resumen.saldoFinal.toFixed(2)}`
+  const nota = document.getElementById('notaSaldoAnterior')
+  nota.classList.toggle('hidden', !resumen.saldosAnteriores)
+  nota.textContent = resumen.saldosAnteriores
+    ? `Además: C$ ${resumen.saldosAnteriores.toFixed(2)} de saldo anterior fuera del sistema`
+    : ''
 }
+
+const historialAbonosEl = document.getElementById('historialAbonos')
+const verTodosAbonosEl = document.getElementById('verTodosAbonos')
+let gruposHistorial = []
+let historialExpandido = false
+
+function renderHistorialAbonos() {
+  gruposHistorial = agruparAbonos(facturas, abonos)
+  document.getElementById('contadorHistorialAbonos').textContent =
+    `${gruposHistorial.length} pago${gruposHistorial.length === 1 ? '' : 's'}`
+  historialAbonosEl.replaceChildren()
+  if (!gruposHistorial.length) {
+    const vacio = document.createElement('p')
+    vacio.className = 'text-sm text-gray-500'
+    vacio.textContent = 'Todavía no hay abonos registrados para este cliente.'
+    historialAbonosEl.appendChild(vacio)
+  }
+  for (const grupo of (historialExpandido ? gruposHistorial : gruposHistorial.slice(0, 6))) {
+    const tarjeta = document.createElement('article')
+    tarjeta.className = 'border border-gray-200 rounded-xl p-3 sm:p-4 min-w-0 bg-gray-50'
+    const cabecera = document.createElement('div')
+    cabecera.className = 'flex flex-wrap items-start justify-between gap-2'
+    const datos = document.createElement('div')
+    const fecha = document.createElement('p')
+    fecha.className = 'font-semibold text-gray-800'
+    fecha.textContent = grupo.fechas.length > 1
+      ? `Abono entre ${fmtFecha(grupo.fechas[0])} y ${fmtFecha(grupo.fechas.at(-1))}`
+      : `Abono del ${fmtFecha(grupo.fecha)}`
+    const metodo = document.createElement('p')
+    metodo.className = 'text-sm text-gray-500'
+    metodo.textContent = metodoPagoTexto(grupo)
+    datos.append(fecha, metodo)
+    const monto = document.createElement('strong')
+    monto.className = 'text-green-700 whitespace-nowrap'
+    monto.textContent = `C$ ${grupo.monto.toFixed(2)}`
+    cabecera.append(datos, monto)
+    tarjeta.appendChild(cabecera)
+
+    const aplicaciones = document.createElement('div')
+    aplicaciones.className = 'mt-3 space-y-1 text-sm text-gray-600'
+    grupo.aplicaciones.forEach(parte => {
+      const linea = document.createElement('p')
+      linea.className = 'flex justify-between gap-3'
+      const factura = document.createElement('span')
+      factura.textContent = `Factura #${parte.numero}${grupo.fechas.length > 1 ? ` · ${fmtFecha(parte.fecha)}` : ''}`
+      const importe = document.createElement('span')
+      importe.className = 'whitespace-nowrap'
+      importe.textContent = `C$ ${parte.monto.toFixed(2)}`
+      linea.append(factura, importe)
+      aplicaciones.appendChild(linea)
+    })
+    tarjeta.appendChild(aplicaciones)
+    const boton = document.createElement('button')
+    boton.type = 'button'
+    boton.dataset.comprobante = grupo.clave
+    boton.className = 'mt-3 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline'
+    boton.textContent = 'Descargar comprobante PDF'
+    tarjeta.appendChild(boton)
+    historialAbonosEl.appendChild(tarjeta)
+  }
+  verTodosAbonosEl.classList.toggle('hidden', gruposHistorial.length <= 6)
+  verTodosAbonosEl.textContent = historialExpandido ? 'Mostrar menos' : 'Ver todos los abonos'
+}
+
+verTodosAbonosEl.addEventListener('click', () => {
+  historialExpandido = !historialExpandido
+  renderHistorialAbonos()
+})
+
+historialAbonosEl.addEventListener('click', async evento => {
+  const boton = evento.target.closest('[data-comprobante]')
+  if (!boton || boton.disabled) return
+  const grupo = gruposHistorial.find(item => item.clave === boton.dataset.comprobante)
+  if (!grupo) return
+  boton.disabled = true
+  try {
+    if (grupo.grupoId) {
+      await generarAbonoGeneralPDF({
+        grupo_id: grupo.grupoId, monto: grupo.monto, aplicaciones: grupo.aplicaciones
+      })
+    } else {
+      const parte = grupo.aplicaciones[0]
+      const factura = facturas.find(f => String(f.id) === String(parte.factura_id))
+      const abono = abonos.find(a => String(a.id) === String(parte.id))
+      await generarAbonoPDF({ factura, clienteNombre: clienteActual?.nombre, ultimoAbono: abono })
+    }
+  } catch (error) {
+    alert(error.message || 'No se pudo descargar el comprobante')
+  } finally {
+    boton.disabled = false
+  }
+})
 
 
 // =============================
@@ -599,11 +684,10 @@ async function registrarAbono() {
     fecha: inputFechaAbono.value,
     metodoPago
   })
-  ultimoPagoGeneral = modoAbonoGeneral ? pago : null
+  ultimoPagoGeneral = pago
   ultimoAbono = modoAbonoGeneral ? null : pago.aplicaciones[0]
-  document.getElementById('mensajeExitoAbono').textContent = modoAbonoGeneral
-    ? `Se aplicó a ${pago.aplicaciones.length} factura(s). ¿Descargar comprobante?`
-    : '¿Deseas descargar el comprobante?'
+  document.getElementById('mensajeExitoAbono').textContent =
+    `Se aplicó a ${pago.aplicaciones.length} factura(s). ¿Descargar comprobante?`
   modalAbono.classList.add('hidden')
   modalAbono.classList.remove('flex')
 
@@ -618,20 +702,27 @@ async function registrarAbono() {
 
 async function generarAbonoGeneralPDF(pago) {
   const aplicaciones = pago.aplicaciones || []
-  const fecha = aplicaciones[0]?.fecha || ''
+  const fechas = [...new Set(aplicaciones.map(a => fechaLocal(a.fecha)).filter(Boolean))].sort()
+  const etiquetaFecha = fechas.length > 1
+    ? `${fmtFecha(fechas[0])} al ${fmtFecha(fechas.at(-1))}`
+    : fmtFecha(fechas[0])
   const metodo = metodoPagoTexto(aplicaciones[0])
   const html = pdfHoja(`
-    ${pdfEncabezado('Comprobante de Abono', [fmtFecha(fecha), 'Abono general'])}
+    ${pdfEncabezado('Comprobante de Abono', [etiquetaFecha, `Aplicado a ${aplicaciones.length} factura(s)`])}
     ${pdfCliente(clienteActual)}
     <div style="margin-bottom:6px;"><span style="color:#777;">Método de pago:</span> <b>${metodo}</b></div>
     ${pdfTablaSimple(
-      [['Factura', 'left'], ['Abonado', 'right']],
-      aplicaciones.map(aplicacion => [`#${aplicacion.numero}`, `C$ ${Number(aplicacion.monto).toFixed(2)}`])
+      fechas.length > 1
+        ? [['Factura', 'left'], ['Fecha', 'left'], ['Abonado', 'right']]
+        : [['Factura', 'left'], ['Abonado', 'right']],
+      aplicaciones.map(aplicacion => fechas.length > 1
+        ? [`#${aplicacion.numero}`, fmtFecha(aplicacion.fecha), `C$ ${Number(aplicacion.monto).toFixed(2)}`]
+        : [`#${aplicacion.numero}`, `C$ ${Number(aplicacion.monto).toFixed(2)}`])
     )}
     <div style="margin-top:7px;">${pdfCajas([{ label: 'Total abonado', valor: pago.monto, color: 'green' }])}</div>
     ${pdfGracias()}
   `)
-  await descargarPDF(html, `abono_general_${String(pago.grupo_id).slice(0, 8)}.pdf`)
+  await descargarPDF(html, `abono_${String(pago.grupo_id).slice(0, 8)}.pdf`)
 }
 
 async function generarAbonoPDF({ factura, clienteNombre, ultimoAbono }) {
@@ -708,7 +799,7 @@ window.descargarAbonoIndividual = async (abono, factura, clienteNombre) => {
     const { data: grupo, error } = await supabase.from('abonos').select('*')
       .eq('pago_grupo_id', abono.pago_grupo_id)
     if (error) throw error
-    if ((grupo || []).length > 1) {
+    if ((grupo || []).length) {
       const aplicaciones = grupo.map(parte => ({
         ...parte,
         numero: facturas.find(f => String(f.id) === String(parte.factura_id))?.numero || '—'
@@ -816,39 +907,66 @@ window.descargarFacturaCompleta = async (facturaId) => {
     .eq('factura_id', facturaId)
 
   await descargarPDF(
-    htmlFacturaPDF(factura, clienteActual, detalles || [], abonosFactura || []),
+    htmlFacturaPDF(factura, clienteActual, detalles || [], abonosFactura || [],
+      calcularCuentaCliente(facturas, abonos)),
     `factura_${factura.numero}.pdf`
   )
 }
 
 // =============================
-// ESTADO DE CUENTA COMPLETO (todas las facturas + abonos en un PDF)
+// ESTADO DE CUENTA PDF CON SELECCIÓN DE FACTURAS
 // =============================
-// shortcut: todo va en un solo canvas; bien hasta ~20 facturas por cliente, si crece mucho generar por partes
 const btnEstadoCuentaPDF = document.getElementById('descargarEstadoCuentaPDF')
+const modalEstadoPDF = document.getElementById('modalOpcionesEstadoPDF')
+const generarEstadoBtn = document.getElementById('generarEstadoPDF')
+const etiquetasEstadoPDF = {
+  todas: 'Todas las facturas', pendientes: 'Solo pendientes',
+  pendientes_abonadas: 'Pendientes y abonadas', abonadas: 'Solo abonadas'
+}
 
-btnEstadoCuentaPDF.onclick = async () => {
-  if (btnEstadoCuentaPDF.disabled) return
+function facturasEstadoSeleccionadas() {
+  const alcance = document.querySelector('input[name="alcanceEstadoPDF"]:checked')?.value || 'todas'
+  const estados = {
+    todas: null, pendientes: ['pendiente'],
+    pendientes_abonadas: ['pendiente', 'abonado'], abonadas: ['abonado']
+  }[alcance]
+  return { alcance, lista: estados ? facturas.filter(f => estados.includes(f.estado)) : [...facturas] }
+}
+
+function actualizarConteoEstadoPDF() {
+  const { lista } = facturasEstadoSeleccionadas()
+  document.getElementById('conteoEstadoPDF').textContent =
+    `${lista.length} factura${lista.length === 1 ? '' : 's'} en el PDF`
+  generarEstadoBtn.disabled = !lista.length
+}
+
+btnEstadoCuentaPDF.onclick = () => {
   if (!facturas.length) return alert('Este cliente no tiene facturas')
+  actualizarConteoEstadoPDF()
+  modalEstadoPDF.classList.remove('hidden')
+  modalEstadoPDF.classList.add('flex')
+}
+document.getElementById('opcionesEstadoPDF').addEventListener('change', actualizarConteoEstadoPDF)
+document.getElementById('cancelarEstadoPDF').onclick = () => {
+  modalEstadoPDF.classList.add('hidden')
+  modalEstadoPDF.classList.remove('flex')
+}
 
-  const textoOriginal = btnEstadoCuentaPDF.innerHTML
-  btnEstadoCuentaPDF.disabled = true
-  btnEstadoCuentaPDF.textContent = 'Generando PDF...'
+generarEstadoBtn.onclick = async () => {
+  if (generarEstadoBtn.disabled) return
+  const { alcance, lista: seleccionadas } = facturasEstadoSeleccionadas()
+  if (!seleccionadas.length) return
+
+  generarEstadoBtn.disabled = true
+  generarEstadoBtn.textContent = 'Generando...'
 
   try {
-    // de la más vieja a la más nueva
-    const lista = [...facturas].sort((a, b) => a.numero - b.numero)
-
-    const { data: detalles, error } = await supabase
-      .from('productos_factura')
-      .select('*')
-      .in('factura_id', lista.map(f => f.id))
-    if (error) throw error
-
-    const { totalFacturado, totalPagado, debe } = calcularTotales()
+    const lista = seleccionadas.sort((a, b) => a.numero - b.numero)
+    const detalles = await cargarProductosFacturas(lista.map(f => f.id))
+    const { totalFacturado, totalPagado, debe } = calcularTotales(lista)
 
     const portada = `
-      ${pdfEncabezado('Estado de Cuenta', [new Date().toLocaleDateString()])}
+      ${pdfEncabezado('Estado de Cuenta', [new Date().toLocaleDateString(), etiquetasEstadoPDF[alcance]])}
       ${pdfCliente(clienteActual)}
       ${pdfCajas([
         { label: 'Facturado', valor: totalFacturado },
@@ -869,7 +987,7 @@ btnEstadoCuentaPDF.onclick = async () => {
     // facturas seguidas (sin logo repetido); pueden seguir en la otra hoja sin partir filas
     const bloques = lista.map(f => pdfBloqueFactura(
       f,
-      (detalles || []).filter(d => d.factura_id === f.id),
+      detalles.filter(d => d.factura_id === f.id),
       abonos.filter(a => a.factura_id === f.id)
     )).join('')
 
@@ -877,12 +995,122 @@ btnEstadoCuentaPDF.onclick = async () => {
 
     const nombreArchivo = (clienteActual?.nombre || 'cliente').trim().replace(/\s+/g, '_')
     await descargarPDF(html, `estado_cuenta_${nombreArchivo}.pdf`)
+    modalEstadoPDF.classList.add('hidden')
+    modalEstadoPDF.classList.remove('flex')
   } catch (err) {
     console.error(err)
-    alert('Error al generar el estado de cuenta, revisa tu conexión')
+    alert(err.message || 'No se pudo generar el estado de cuenta')
   } finally {
-    btnEstadoCuentaPDF.disabled = false
-    btnEstadoCuentaPDF.innerHTML = textoOriginal
+    generarEstadoBtn.disabled = false
+    generarEstadoBtn.textContent = 'Descargar PDF'
+  }
+}
+
+// =============================
+// CUADERNO DE COMPRAS Y PAGOS POR MESES
+// =============================
+const modalResumen = document.getElementById('modalResumenMovimientos')
+const resumenDesdeEl = document.getElementById('resumenDesde')
+const resumenHastaEl = document.getElementById('resumenHasta')
+const generarResumenBtn = document.getElementById('generarResumenMovimientos')
+const errorResumenEl = document.getElementById('errorResumenMovimientos')
+
+function poblarMesesResumen() {
+  const fechas = [...facturas.map(f => fechaLocal(f.fecha)), ...abonos.map(a => fechaLocal(a.fecha))]
+    .filter(Boolean).sort()
+  const hoy = fechaLocal(new Date().toISOString())
+  const primerMes = (fechas[0] || hoy).slice(0, 7)
+  const ultimoMes = (fechas.at(-1) > hoy ? fechas.at(-1) : hoy).slice(0, 7)
+  const anteriorDesde = resumenDesdeEl.value
+  const anteriorHasta = resumenHastaEl.value
+  const opciones = []
+  let [anio, mes] = primerMes.split('-').map(Number)
+  while (`${anio}-${String(mes).padStart(2, '0')}` <= ultimoMes) {
+    const clave = `${anio}-${String(mes).padStart(2, '0')}`
+    const texto = new Intl.DateTimeFormat('es-NI', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+      .format(new Date(Date.UTC(anio, mes - 1, 1)))
+    opciones.push(new Option(texto[0].toUpperCase() + texto.slice(1), clave))
+    mes++
+    if (mes === 13) { mes = 1; anio++ }
+  }
+  resumenDesdeEl.replaceChildren(...opciones.map(opcion => opcion.cloneNode(true)))
+  resumenHastaEl.replaceChildren(...opciones)
+  resumenDesdeEl.value = anteriorDesde && opciones.some(o => o.value === anteriorDesde) ? anteriorDesde : primerMes
+  resumenHastaEl.value = anteriorHasta && opciones.some(o => o.value === anteriorHasta) ? anteriorHasta : ultimoMes
+  resumenDesdeEl.dispatchEvent(new Event('ui-select:sync'))
+  resumenHastaEl.dispatchEvent(new Event('ui-select:sync'))
+}
+
+function obtenerPeriodoResumen() {
+  const desdeMes = resumenDesdeEl.value
+  const hastaMes = resumenHastaEl.value
+  if (!desdeMes || !hastaMes || desdeMes > hastaMes) {
+    throw new Error('El mes inicial debe ser igual o anterior al mes final.')
+  }
+  const [anio, mes] = hastaMes.split('-').map(Number)
+  return {
+    desde: `${desdeMes}-01`,
+    hasta: new Date(Date.UTC(anio, mes, 0)).toISOString().slice(0, 10)
+  }
+}
+
+function actualizarVistaPreviaResumen() {
+  try {
+    const { desde, hasta } = obtenerPeriodoResumen()
+    const resumen = calcularCuentaCliente(facturas, abonos, { desde, hasta })
+    document.getElementById('vistaPreviaResumen').innerHTML = `
+      <div class="grid grid-cols-2 gap-2">
+        <span>Saldo inicial: <b>C$ ${resumen.saldoInicial.toFixed(2)}</b></span>
+        <span>Compras: <b>C$ ${resumen.compras.toFixed(2)}</b></span>
+        <span>Pagos: <b>C$ ${resumen.pagos.toFixed(2)}</b></span>
+        <span>Saldo al cierre: <b>C$ ${resumen.saldoFinal.toFixed(2)}</b></span>
+      </div>
+      <p class="mt-2 text-xs text-gray-500">${resumen.movimientos.length} movimientos${resumen.saldosAnteriores ? ` · C$ ${resumen.saldosAnteriores.toFixed(2)} de saldo anterior` : ''}</p>`
+    errorResumenEl.classList.add('hidden')
+    generarResumenBtn.disabled = false
+  } catch (error) {
+    errorResumenEl.textContent = error.message
+    errorResumenEl.classList.remove('hidden')
+    generarResumenBtn.disabled = true
+  }
+}
+
+document.getElementById('abrirResumenMovimientos').onclick = () => {
+  if (!facturas.length) return alert('Este cliente no tiene facturas')
+  poblarMesesResumen()
+  actualizarVistaPreviaResumen()
+  modalResumen.classList.remove('hidden')
+  modalResumen.classList.add('flex')
+}
+document.getElementById('cancelarResumenMovimientos').onclick = () => {
+  modalResumen.classList.add('hidden')
+  modalResumen.classList.remove('flex')
+}
+for (const control of [resumenDesdeEl, resumenHastaEl]) {
+  control.addEventListener('change', actualizarVistaPreviaResumen)
+}
+
+generarResumenBtn.onclick = async () => {
+  if (generarResumenBtn.disabled) return
+  generarResumenBtn.disabled = true
+  generarResumenBtn.textContent = 'Generando...'
+  try {
+    const { desde, hasta } = obtenerPeriodoResumen()
+    const resumen = calcularCuentaCliente(facturas, abonos, { desde, hasta })
+    const ids = [...new Set(resumen.movimientos
+      .filter(movimiento => movimiento.tipo === 'compra')
+      .map(movimiento => movimiento.facturaId))]
+    const detalles = await cargarProductosFacturas(ids)
+    await descargarResumenMovimientos(clienteActual, resumen, detalles, desde, hasta)
+    modalResumen.classList.add('hidden')
+    modalResumen.classList.remove('flex')
+  } catch (error) {
+    console.error(error)
+    errorResumenEl.textContent = error.message || 'No se pudo generar el resumen'
+    errorResumenEl.classList.remove('hidden')
+  } finally {
+    generarResumenBtn.disabled = false
+    generarResumenBtn.textContent = 'Descargar PDF'
   }
 }
 

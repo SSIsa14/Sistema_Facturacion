@@ -146,14 +146,36 @@ export function pdfGracias() {
     </div>`
 }
 
+export function pdfResumenCuenta(resumen) {
+  if (!resumen) return ''
+  const ultimos = resumen.grupos.slice(0, 3)
+  return `
+    <div class="pdf-keep" style="margin-top:8px; padding:7px; border:1px solid ${LINEA}; border-radius:6px;">
+      <div style="font-size:10px; font-weight:bold; color:${ROSA_OSCURO}; margin-bottom:4px;">Resumen de cuenta del cliente</div>
+      ${pdfCajas([
+        { label: 'Compras', valor: resumen.compras },
+        { label: 'Pagos', valor: resumen.pagos, color: '#20803a' },
+        { label: 'Debe', valor: resumen.saldoFinal, color: '#c02b4e' }
+      ])}
+      ${resumen.saldosAnteriores > 0 ? `<div style="font-size:8.5px; color:#666;">Incluye C$ ${dinero(resumen.saldosAnteriores)} de saldo anterior no registrado como compra nueva.</div>` : ''}
+      ${ultimos.length ? `
+        <div style="margin-top:4px; font-size:8.5px; color:#666;">Últimos abonos:</div>
+        ${ultimos.map(grupo => `<div style="display:flex; justify-content:space-between; gap:8px; font-size:8.5px;">
+          <span>${fmtFecha(grupo.fecha)} · ${grupo.aplicaciones.length > 1 ? 'Varias facturas' : `Factura #${grupo.aplicaciones[0]?.numero || '—'}`}</span>
+          <b>C$ ${dinero(grupo.monto)}</b>
+        </div>`).join('')}` : ''}
+    </div>`
+}
+
 // Factura individual completa
-export function htmlFacturaPDF(factura, cliente, detalles, abonosFactura = []) {
+export function htmlFacturaPDF(factura, cliente, detalles, abonosFactura = [], resumen = null) {
   return pdfHoja(`
     ${pdfEncabezado(`Factura #${factura.numero || factura.id}`, [fmtFecha(factura.fecha), factura.tipo?.toUpperCase()])}
     ${pdfCliente(cliente)}
     ${pdfTablaProductos(detalles)}
     ${pdfTotales(factura, detalles)}
     ${pdfAbonos(factura, abonosFactura)}
+    ${pdfResumenCuenta(resumen)}
     ${pdfGracias()}
   `)
 }
@@ -176,11 +198,12 @@ export function pdfBloqueFactura(factura, detalles, abonosFactura) {
 }
 
 // Genera y descarga el PDF
-export async function descargarPDF(html, filename) {
+export async function descargarPDF(html, filename, opciones = {}) {
   const temp = document.createElement('div')
+  const formatoA4 = opciones.formato === 'a4'
 
   // fuera de pantalla, pero con el ancho real de la hoja para que el corte de páginas cuadre
-  temp.style.cssText = 'position:fixed; top:-10000px; left:-10000px; width:379px;'
+  temp.style.cssText = `position:fixed; top:-10000px; left:-10000px; width:${formatoA4 ? 727 : 379}px;`
   temp.innerHTML = html
   document.body.appendChild(temp)
 
@@ -197,7 +220,7 @@ export async function descargarPDF(html, filename) {
     await html2pdf()
       .from(temp.firstElementChild)
       .set({
-        margin: 0.15,
+        margin: formatoA4 ? 0.35 : 0.15,
         filename,
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: {
@@ -207,7 +230,7 @@ export async function descargarPDF(html, filename) {
           // sin esto, en compu la barra de scroll corre el contenido 8px y corta el borde derecho
           windowWidth: document.documentElement.clientWidth
         },
-        jsPDF: { unit: 'in', format: [4.25, 5.5], orientation: 'portrait' },
+        jsPDF: { unit: 'in', format: formatoA4 ? 'a4' : [4.25, 5.5], orientation: 'portrait' },
         // sin 'avoid-all': así una factura larga sigue en la otra hoja en vez de dejar un hueco
         pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.pdf-keep'] }
       })

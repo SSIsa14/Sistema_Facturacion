@@ -61,6 +61,7 @@ button:focus-visible, a:focus-visible {
 .ui-select-option[aria-selected="true"] { background: #fce7f3; color: #a42c70; font-weight: 600; }
 .ui-select-option:disabled { color: #9ca3af; cursor: not-allowed; }
 #modalNuevaSubcategoria:has(.ui-select-list:not([hidden])) > div { min-height: 31rem; }
+#opcionesEstadoPDF label:has(input:checked) { border-color: #E13C96; background: #fff3fa; color: #a42c70; font-weight: 600; }
 @media (min-width: 640px) {
   .ui-select-compact { width: 220px; flex: 0 0 auto; }
 }

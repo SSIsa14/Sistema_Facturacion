@@ -4,6 +4,8 @@ import { cargarModalCliente, abrirModalCliente } from './modalCliente.js'
 import { crearCategoria, crearSubcategoria } from './catalogo.js'
 import { fechaLocal } from './finanzas_analytics.js'
 import { montarSelectorMetodoPago, validarMetodoPago } from './pagos.js'
+import { cargarDatosCuentaCliente } from './cuenta_datos.js'
+import { calcularCuentaCliente } from './cuenta_resumen.js'
 
 const parametrosFactura = new URLSearchParams(window.location.search)
 const facturaEditarId = parametrosFactura.get('editar')
@@ -934,9 +936,11 @@ async function generarFacturaPDF() {
 
   const { data: abonosFactura } = await supabase.from('abonos')
     .select('*').eq('factura_id', facturaGuardada.id)
+  const datosCuenta = await cargarDatosCuentaCliente(facturaGuardada.cliente_id)
 
   await descargarPDF(
-    htmlFacturaPDF(facturaGuardada, cliente, detalles || [], abonosFactura || []),
+    htmlFacturaPDF(facturaGuardada, cliente, detalles || [], abonosFactura || [],
+      calcularCuentaCliente(datosCuenta.facturas, datosCuenta.abonos)),
     `factura_${facturaGuardada.numero || facturaGuardada.id}.pdf`
   )
 }

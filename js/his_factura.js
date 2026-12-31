@@ -3,6 +3,8 @@ import { htmlFacturaPDF, descargarPDF } from './pdf.js'
 import { abrirDetalleFactura } from './factura_detalle.js'
 import { fechaLocal } from './finanzas_analytics.js'
 import { montarSelectorMetodoPago, registrarPago } from './pagos.js'
+import { cargarDatosCuentaCliente } from './cuenta_datos.js'
+import { calcularCuentaCliente } from './cuenta_resumen.js'
 
 // =============================
 // ELEMENTOS
@@ -379,9 +381,11 @@ window.descargarPDFHistorial = async (id) => {
     .from('abonos')
     .select('*')
     .eq('factura_id', id)
+  const datosCuenta = await cargarDatosCuentaCliente(factura.cliente_id)
 
   await descargarPDF(
-    htmlFacturaPDF(factura, factura.clientes, detalles || [], abonos || []),
+    htmlFacturaPDF(factura, factura.clientes, detalles || [], abonos || [],
+      calcularCuentaCliente(datosCuenta.facturas, datosCuenta.abonos)),
     `factura_${factura.numero}.pdf`
   )
 }

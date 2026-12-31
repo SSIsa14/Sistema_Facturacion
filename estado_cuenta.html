@@ -42,12 +42,12 @@
   <h2 class="text-2xl font-bold mb-6">Estado de Cuenta</h2>
 
   <!-- CLIENTE + DESCARGAR ESTADO DE CUENTA -->
-  <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-6">
+  <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 mb-6">
     <h3 id="nombreCliente"
       class="text-lg font-semibold text-gray-700">
     </h3>
 
-    <div class="flex flex-col sm:flex-row gap-2">
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:flex xl:flex-wrap gap-2 w-full xl:w-auto">
       <button id="abonarSaldoCliente" type="button" disabled
         class="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-green-600 text-white shadow font-semibold text-sm disabled:opacity-50">
         <i data-lucide="wallet" class="w-4 h-4"></i>
@@ -63,8 +63,15 @@
         <i data-lucide="file-down" class="w-4 h-4"></i>
         Descargar estado de cuenta
       </button>
+      <button id="abrirResumenMovimientos" type="button"
+        class="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white border border-primary/30 text-primary shadow font-semibold text-sm">
+        <i data-lucide="book-open" class="w-4 h-4"></i>
+        Resumen de compras y pagos
+      </button>
     </div>
   </div>
+
+
 
   <!-- =============================
        RESUMEN
@@ -72,15 +79,16 @@
   <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
 
     <div class="bg-white p-4 rounded-xl shadow">
-      <p class="text-sm text-gray-500">Total Facturado</p>
+      <p class="text-sm text-gray-500">Compras registradas</p>
       <p id="totalFacturado"
         class="text-xl font-bold text-purple-600">
         C$  0.00
       </p>
+      <p id="notaSaldoAnterior" class="hidden text-xs text-gray-500 mt-1"></p>
     </div>
 
     <div class="bg-white p-4 rounded-xl shadow">
-      <p class="text-sm text-gray-500">Total Pagado</p>
+      <p class="text-sm text-gray-500">Pagos registrados</p>
       <p id="totalPagado"
         class="text-xl font-bold text-green-600">
         C$  0.00
@@ -98,6 +106,18 @@
   </div>
 
 
+
+  <section class="bg-white rounded-2xl shadow p-4 sm:p-5 mb-8" aria-labelledby="tituloHistorialAbonos">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+      <div>
+        <h3 id="tituloHistorialAbonos" class="text-lg font-semibold">Historial de abonos</h3>
+        <p class="text-sm text-gray-500">Cada pago aparece una sola vez, aunque se haya repartido entre varias facturas.</p>
+      </div>
+      <span id="contadorHistorialAbonos" class="text-sm text-gray-500"></span>
+    </div>
+    <div id="historialAbonos" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
+    <button id="verTodosAbonos" type="button" class="hidden mt-4 w-full sm:w-auto px-4 py-2 rounded-xl border border-primary/30 text-primary text-sm font-semibold">Ver todos los abonos</button>
+  </section>
 
   <!-- =============================
       FILTROS PRO
@@ -160,6 +180,43 @@
   <div id="listaFacturas" class="space-y-6"></div>
 
 </main>
+
+<div id="modalOpcionesEstadoPDF" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="tituloOpcionesEstadoPDF">
+  <div class="bg-white w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl shadow-xl p-5 sm:p-6">
+    <h3 id="tituloOpcionesEstadoPDF" class="text-lg font-semibold mb-1">Estado de cuenta</h3>
+    <p class="text-sm text-gray-500 mb-4">Elige qué facturas incluir en el PDF.</p>
+    <fieldset id="opcionesEstadoPDF" class="space-y-2">
+      <legend class="sr-only">Facturas incluidas</legend>
+      <label class="flex items-center gap-3 border rounded-xl p-3 cursor-pointer"><input type="radio" name="alcanceEstadoPDF" value="todas" checked class="accent-pink-600"><span>Todas las facturas</span></label>
+      <label class="flex items-center gap-3 border rounded-xl p-3 cursor-pointer"><input type="radio" name="alcanceEstadoPDF" value="pendientes" class="accent-pink-600"><span>Solo pendientes</span></label>
+      <label class="flex items-center gap-3 border rounded-xl p-3 cursor-pointer"><input type="radio" name="alcanceEstadoPDF" value="pendientes_abonadas" class="accent-pink-600"><span>Pendientes y abonadas</span></label>
+      <label class="flex items-center gap-3 border rounded-xl p-3 cursor-pointer"><input type="radio" name="alcanceEstadoPDF" value="abonadas" class="accent-pink-600"><span>Solo abonadas</span></label>
+    </fieldset>
+    <p id="conteoEstadoPDF" class="text-sm text-gray-500 mt-4" aria-live="polite"></p>
+    <div class="sticky bottom-0 flex justify-end gap-2 bg-white border-t mt-4 pt-4">
+      <button id="cancelarEstadoPDF" type="button" class="px-4 py-2 rounded-xl border">Cancelar</button>
+      <button id="generarEstadoPDF" type="button" class="px-4 py-2 rounded-xl bg-primary text-white font-semibold disabled:opacity-50">Descargar PDF</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalResumenMovimientos" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="tituloResumenMovimientos">
+  <div class="bg-white w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl shadow-xl p-5 sm:p-6">
+    <h3 id="tituloResumenMovimientos" class="text-lg font-semibold mb-1">Compras y pagos del cliente</h3>
+    <p class="text-sm text-gray-500 mb-4">Como un cuaderno: muestra cada compra, cada pago y el saldo después de cada movimiento.</p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div><label for="resumenDesde" class="block text-sm font-medium mb-1">Desde</label><select id="resumenDesde" data-search="always" class="w-full"></select></div>
+      <div><label for="resumenHasta" class="block text-sm font-medium mb-1">Hasta</label><select id="resumenHasta" data-search="always" class="w-full"></select></div>
+    </div>
+    <p class="mt-4 text-sm text-gray-500">Incluye las compras de contado y su pago, sin aumentar la deuda.</p>
+    <div id="vistaPreviaResumen" class="mt-4 bg-pink-50 rounded-xl p-3 text-sm text-gray-700" aria-live="polite"></div>
+    <p id="errorResumenMovimientos" class="hidden mt-3 text-sm text-red-600" role="alert"></p>
+    <div class="sticky bottom-0 flex justify-end gap-2 bg-white border-t mt-4 pt-4">
+      <button id="cancelarResumenMovimientos" type="button" class="px-4 py-2 rounded-xl border">Cancelar</button>
+      <button id="generarResumenMovimientos" type="button" class="px-4 py-2 rounded-xl bg-primary text-white font-semibold disabled:opacity-50">Descargar PDF</button>
+    </div>
+  </div>
+</div>
 
 <!-- =============================
      MODAL ABONO (BONITO )
